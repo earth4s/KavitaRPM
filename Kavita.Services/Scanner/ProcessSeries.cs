@@ -51,6 +51,7 @@ internal sealed record ProcessParserInfosArgs
     public required IList<ParserInfo> ParsedInfos { get; init; }
     public required Dictionary<string, Person> DatabasePeople { get; init; }
     public KeptFiles Kept { get; init; } = KeptFiles.None;
+    public IReadOnlyList<string> MissingRoots { get; init; } = [];
     public bool ForceUpdate { get; init; }
     public bool PreserveGcdMetadata { get; init; }
     public bool PreserveMissingComicVineMetadata { get; init; }
@@ -209,8 +210,6 @@ public class ProcessSeries(
             stepWatch.Restart();
             var fileInfos = parsedInfos.Where(info => !info.IsPlaceholder).ToList();
             var kept = KeptFiles.From(parsedInfos);
-            // Kept files were not read, so they may carry the LocalizedSeries or SeriesSort
-            var hasReadAllFiles = kept.IsEmpty;
 
             chapterChanges = await ProcessParserInfos(new ProcessParserInfosArgs
             {
@@ -219,11 +218,21 @@ public class ProcessSeries(
                 ParsedInfos = fileInfos,
                 DatabasePeople = databasePeople,
                 Kept = kept,
+                MissingRoots = args.MissingRoots,
                 ForceUpdate = args.ForceUpdate,
                 PreserveMissingComicVineMetadata = directComicVineEnabled,
                 PreserveGcdMetadata = directGcdEnabled,
             });
             var chaptersMs = stepWatch.ElapsedMilliseconds;
+
+            var missingRootFiles = series.Volumes
+                .SelectMany(v => v.Chapters)
+                .SelectMany(c => c.Files)
+                .Where(f => args.MissingRoots.Any(f.FilePath.IsInsideFolder))
+                .Select(f => f.FilePath)
+                .ToList();
+            // Kept files and files under a missing root were not read, so they may carry the LocalizedSeries or SeriesSort
+            var hasReadAllFiles = kept.IsEmpty && missingRootFiles.Count == 0;
 
             stepWatch.Restart();
             series.Pages = series.Volumes.Sum(v => v.Pages);
@@ -281,7 +290,7 @@ public class ProcessSeries(
 
             stepWatch.Restart();
             await UpdateSeriesFolderPath(
-                [.. fileInfos.Select(info => info.FullFilePath), .. GetKeptFiles(series, kept).Select(f => f.FilePath)],
+                [.. fileInfos.Select(info => info.FullFilePath), .. GetKeptFiles(series, kept).Select(f => f.FilePath), .. missingRootFiles],
                 library, series);
             var folderPathMs = stepWatch.ElapsedMilliseconds;
 
@@ -488,7 +497,7 @@ public class ProcessSeries(
             // Don't save FolderPath if it's a library Folder
             if (libraryFolders.Any(seriesDirs.Keys.First().IsInsideFolder))
             {
-                series.FolderPath = Parser.NormalizePath(seriesDirs.Keys.First());
+                series.FolderPath = seriesDirs.Keys.First();
                 logger.LogDebug("Updating {Series} FolderPath to {FolderPath}", series.Name, series.FolderPath);
             }
         }
@@ -878,15 +887,22 @@ public class ProcessSeries(
         var unverifiedFileIds = GetKeptFiles(args.Series, args.Kept)
             .Select(f => f.Id)
             .ToHashSet();
+        var missingRootFileIds = args.Series.Volumes
+            .SelectMany(v => v.Chapters)
+            .SelectMany(c => c.Files)
+            .Where(f => args.MissingRoots.Any(f.FilePath.IsInsideFolder))
+            .Select(f => f.Id)
+            .ToHashSet();
+        HashSet<int> notReadFileIds = [.. unverifiedFileIds, .. missingRootFileIds];
         var keptVolumeNames = args.Series.Volumes
-            .Where(v => v.Chapters.Any(c => c.Files.Any(f => unverifiedFileIds.Contains(f.Id))))
+            .Where(v => v.Chapters.Any(c => c.Files.Any(f => notReadFileIds.Contains(f.Id))))
             .Select(v => v.LookupName);
         var ranges = new RangeIndex(args.ParsedInfos, keptVolumeNames);
 
         foreach (var parsedInfo in args.ParsedInfos)
         {
             var volume = FindOrCreateVolume(args, ranges, parsedInfo);
-            var chapter = FindOrCreateChapter(args, ranges, unverifiedFileIds, parsedInfo);
+            var chapter = FindOrCreateChapter(args, ranges, notReadFileIds, parsedInfo);
 
             if (chapter.Id == 0)
             {
@@ -922,7 +938,7 @@ public class ProcessSeries(
         var chapterIds = foundChapters.Select(c => c.Id).ToHashSet();
 
         // Remove volumes and chapter that did not match any files on disk
-        var removedChapters = RemoveUnmappedEntities(args.Series, volumeIds, chapterIds, unverifiedFileIds);
+        var removedChapters = RemoveUnmappedEntities(args.Series, volumeIds, chapterIds, notReadFileIds);
 
         // Update page count once all pages have been processed
         foreach (var volume in args.Series.Volumes)
@@ -930,7 +946,7 @@ public class ProcessSeries(
             foreach (var chapter in volume.Chapters)
             {
                 var droppedFiles = chapter.Files
-                    .Where(f => !mangaFileIds.Contains(f.Id) && !unverifiedFileIds.Contains(f.Id))
+                    .Where(f => !IsKept(chapter, f))
                     .ToList();
                 if (droppedFiles.Count > 0)
                 {
@@ -939,7 +955,7 @@ public class ProcessSeries(
                         string.Join(", ", droppedFiles.Select(f => f.FilePath)));
                 }
 
-                chapter.Files = [.. chapter.Files.Where(f => mangaFileIds.Contains(f.Id) || unverifiedFileIds.Contains(f.Id))];
+                chapter.Files = [.. chapter.Files.Where(f => IsKept(chapter, f))];
                 chapter.Pages = chapter.Files.Sum(f => f.Pages);
             }
 
@@ -947,6 +963,12 @@ public class ProcessSeries(
         }
 
         return new ChapterChanges(addedChapters.Count, changedChapters.Except(addedChapters).Count(), removedChapters);
+
+        // A chapter found again (exact match) while its file sits under a missing root was moved, so the old row goes
+        bool IsKept(Chapter chapter, MangaFile file) =>
+            mangaFileIds.Contains(file.Id)
+            || unverifiedFileIds.Contains(file.Id)
+            || (missingRootFileIds.Contains(file.Id) && !chapterIds.Contains(chapter.Id));
     }
 
     private int RemoveUnmappedEntities(Series series, HashSet<int> foundVolumes, HashSet<int> foundChapters,
@@ -1286,7 +1308,6 @@ public class ProcessSeries(
             existingFile.Pages = readingItemService.GetNumberOfPages(info.FullFilePath, info.Format);
             existingFile.Extension = extension;
             existingFile.FileName = Parser.RemoveExtensionIfSupported(existingFile.FilePath);
-            existingFile.FilePath = Parser.NormalizePath(existingFile.FilePath);
             existingFile.Bytes = stamp.Bytes;
             existingFile.FileLastWriteTimeUtc = stamp.LastWriteTimeUtc;
             existingFile.KoreaderHash = KoreaderHelper.HashContents(existingFile.FilePath);
