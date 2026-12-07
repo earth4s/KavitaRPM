@@ -231,4 +231,9 @@ public enum ServerSettingKey
     [Description("GcdCredentials")]
     [ExportScrub(ExportScrubKind.Random)]
     GcdCredentials = 1001,
+    /// <summary>
+    /// The server-wide default kobo optimization steps (image steps) and a special flag that bars any changes
+    /// </summary>
+    [Description("DefaultKoboOptimizations")]
+    DefaultKoboOptimizations = 47,
 }

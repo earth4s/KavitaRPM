@@ -198,10 +198,11 @@ public class ReadingSessionServiceBackfillTests(ITestOutputHelper helper): Abstr
             { ch2.Id, 0 },
         });
 
-        var session = await context.AppUserReadingSession.SingleAsync();
-
-        var ch1SessionData = session.ActivityData.FirstOrDefault(d => d.ChapterId == ch1.Id);
-        var ch2SessionData = session.ActivityData.FirstOrDefault(d => d.ChapterId == ch2.Id);
+        // Backfilled chapters may cross midnight and occupy different sessions.
+        var sessions = await context.AppUserReadingSession.ToListAsync();
+        var activities = sessions.SelectMany(s => s.ActivityData).ToList();
+        var ch1SessionData = activities.SingleOrDefault(d => d.ChapterId == ch1.Id);
+        var ch2SessionData = activities.SingleOrDefault(d => d.ChapterId == ch2.Id);
 
         Assert.NotNull(ch1SessionData);
         Assert.NotNull(ch2SessionData);
@@ -250,10 +251,11 @@ public class ReadingSessionServiceBackfillTests(ITestOutputHelper helper): Abstr
             { ch2.Id, 0 },
         });
 
-        var session = await context.AppUserReadingSession.SingleAsync();
-
-        var ch1Data = session.ActivityData.FirstOrDefault(d => d.ChapterId == ch1.Id);
-        var ch2Data = session.ActivityData.FirstOrDefault(d => d.ChapterId == ch2.Id);
+        // Session grouping depends on calendar days, not just total reading time.
+        var sessions = await context.AppUserReadingSession.ToListAsync();
+        var activities = sessions.SelectMany(s => s.ActivityData).ToList();
+        var ch1Data = activities.SingleOrDefault(d => d.ChapterId == ch1.Id);
+        var ch2Data = activities.SingleOrDefault(d => d.ChapterId == ch2.Id);
 
         Assert.NotNull(ch1Data);
         Assert.NotNull(ch2Data);
