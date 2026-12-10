@@ -9,6 +9,7 @@ using Kavita.API.Database;
 using Kavita.API.Services;
 using Kavita.API.Services.SignalR;
 using Kavita.Common.EnvironmentInfo;
+using Kavita.Database;
 using Kavita.Database.Extensions;
 using Kavita.Models.DTOs.SignalR;
 using Kavita.Models.Entities.Enums;
@@ -64,6 +65,12 @@ public class BackupService(
     /// <returns>False when no zip was written</returns>
     public async Task<bool> BackupDatabase(CancellationToken ct = default)
     {
+        if (unitOfWork.DataContext is PostgreSqlDataContext)
+        {
+            logger.LogWarning("Built-in database backup is unavailable for the PostgreSQL prototype");
+            return false;
+        }
+
         await BackupLock.WaitAsync(ct);
         string? stagingDirectory = null;
         try
@@ -178,6 +185,9 @@ public class BackupService(
 
     public async Task SnapshotDatabase(string path, CancellationToken ct = default)
     {
+        if (unitOfWork.DataContext is PostgreSqlDataContext)
+            throw new NotSupportedException("Database snapshots and debug exports are unavailable for the PostgreSQL prototype.");
+
         try
         {
             await unitOfWork.DataContext.Database.ExecuteSqlAsync($"VACUUM INTO {path}", ct);

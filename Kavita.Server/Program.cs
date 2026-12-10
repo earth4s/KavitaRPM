@@ -72,13 +72,23 @@ public class Program
             InitNetVips();
 
             var migrationService = services.GetRequiredService<IMigrationService>();
+            var context = services.GetRequiredService<DataContext>();
+            var isSqlite = context.Database.IsSqlite();
+            var logger = services.GetRequiredService<ILogger<Program>>();
             try
             {
-                var logger = services.GetRequiredService<ILogger<Program>>();
-                var context = services.GetRequiredService<DataContext>();
+                if (isSqlite)
+                {
+                    await migrationService.CreateSnapshot();
+                    await migrationService.RunPreMigrations();
+                }
+                else
+                {
+                    if (File.Exists(Path.Join(Directory.GetCurrentDirectory(), "config/kavita.db")))
+                        throw new InvalidOperationException("The PostgreSQL prototype requires an isolated config directory without kavita.db. No SQLite data is imported.");
 
-                await migrationService.CreateSnapshot();
-                await migrationService.RunPreMigrations();
+                    logger.LogWarning("PostgreSQL prototype enabled. Built-in database backup and debug export are unavailable.");
+                }
 
                 var appLifetime = services.GetRequiredService<IHostApplicationLifetime>();
                 using var timeoutCts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
@@ -89,6 +99,9 @@ public class Program
 
                 try
                 {
+                    if (!isSqlite && !await context.Database.CanConnectAsync(linkedCts.Token))
+                        throw new InvalidOperationException("Cannot connect to the PostgreSQL prototype database. Create a dedicated empty database and verify the connection.");
+
                     await context.Database.MigrateAsync(linkedCts.Token);
                 }
                 catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested)
@@ -113,18 +126,24 @@ public class Program
                 await Seed.SeedDefaultHighlightSlots(unitOfWork);
                 await Seed.SeedScrobbleProviders(context);
 
-                await migrationService.RunPostMigrations();
-                migrationService.DeleteSnapshot();
+                if (isSqlite)
+                {
+                    await migrationService.RunPostMigrations();
+                    migrationService.DeleteSnapshot();
+                }
             }
             catch (Exception ex)
             {
-                await migrationService.RestoreDatabase(ex);
+                if (isSqlite)
+                    await migrationService.RestoreDatabase(ex);
+                else
+                    logger.LogCritical(ex, "PostgreSQL initialization failed; no SQLite snapshot was restored");
                 Environment.ExitCode = 1;
                 return;
             }
 
-            services.GetRequiredService<ILogger<Program>>().LogInformation("Database journal mode is {JournalMode}",
-                await services.GetRequiredService<DataContext>().Database.GetJournalModeAsync());
+            if (isSqlite)
+                logger.LogInformation("Database journal mode is {JournalMode}", await context.Database.GetJournalModeAsync());
 
             // Update the logger with the log level
             var settings = await unitOfWork.SettingsRepository.GetSettingsDtoAsync();
@@ -134,6 +153,7 @@ public class Program
         } catch (Exception ex)
         {
             Log.Fatal(ex, "Host terminated unexpectedly");
+            Environment.ExitCode = 1;
         } finally
         {
             await Log.CloseAndFlushAsync();

@@ -98,6 +98,9 @@ public class UnitOfWork : IUnitOfWork
     /// </summary>
     public async Task<bool> CommitAsync(CancellationToken ct = default)
     {
+        if (!_context.Database.IsSqlite())
+            return await _context.SaveChangesAsync(ct) > 0;
+
         await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var result = await _context.SaveChangesAsync(ct) > 0;
         await tx.CommitAsync(ct);

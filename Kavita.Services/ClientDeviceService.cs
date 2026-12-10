@@ -178,11 +178,12 @@ public class ClientDeviceService(IDataContext context, IUnitOfWork unitOfWork ,I
         string newFingerprint)
     {
         // Get recent devices (seen in last 30 days) with similar characteristics
+        var cutoffUtc = DateTime.UtcNow.AddDays(DeviceLookupWindowDays);
         var recentDevices = await context.ClientDevice
             .Where(d =>
                 d.AppUserId == userId &&
                 d.IsActive &&
-                d.LastSeenUtc > DateTime.UtcNow.AddDays(DeviceLookupWindowDays))
+                d.LastSeenUtc > cutoffUtc)
             .ToListAsync();
 
         foreach (var device in recentDevices)

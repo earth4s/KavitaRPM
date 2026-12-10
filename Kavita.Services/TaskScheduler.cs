@@ -24,6 +24,7 @@ using Kavita.API.Services.SignalR;
 using Kavita.Common.Constants;
 using Kavita.Common.Extensions;
 using Kavita.Common.Helpers;
+using Kavita.Database;
 using Kavita.Models.Constants;
 using Kavita.Models.DTOs;
 using Kavita.Models.DTOs.SignalR;
@@ -186,24 +187,31 @@ public class TaskScheduler : ITaskScheduler
         }
 
 
-        setting = (await _unitOfWork.SettingsRepository.GetSettingAsync(ServerSettingKey.TaskBackup, cancellationToken)).Value;
-        if (IsInvalidCronSetting(setting))
+        if (_unitOfWork.DataContext is PostgreSqlDataContext)
         {
-            _logger.LogError("Backup Task has invalid cron, defaulting to Weekly");
-            RecurringJob.AddOrUpdate<IBackupService>(BackupTaskId, (service) => service.BackupDatabase(CancellationToken.None),
-                Cron.Weekly, RecurringJobOptions);
+            RecurringJob.RemoveIfExists(BackupTaskId);
         }
         else
         {
-            _logger.LogDebug("Scheduling Backup Task for {Setting}", setting);
-            var schedule = CronConverter.ConvertToCronNotation(setting);
-            if (schedule == Cron.Daily())
+            setting = (await _unitOfWork.SettingsRepository.GetSettingAsync(ServerSettingKey.TaskBackup, cancellationToken)).Value;
+            if (IsInvalidCronSetting(setting))
             {
-                // Override daily and make 2am so that everything on system has cleaned up and no blocking
-                schedule = Cron.Daily(2);
+                _logger.LogError("Backup Task has invalid cron, defaulting to Weekly");
+                RecurringJob.AddOrUpdate<IBackupService>(BackupTaskId, (service) => service.BackupDatabase(CancellationToken.None),
+                    Cron.Weekly, RecurringJobOptions);
             }
-            RecurringJob.AddOrUpdate<IBackupService>(BackupTaskId, (service) => service.BackupDatabase(CancellationToken.None),
-                () => schedule, RecurringJobOptions);
+            else
+            {
+                _logger.LogDebug("Scheduling Backup Task for {Setting}", setting);
+                var schedule = CronConverter.ConvertToCronNotation(setting);
+                if (schedule == Cron.Daily())
+                {
+                    // Override daily and make 2am so that everything on system has cleaned up and no blocking
+                    schedule = Cron.Daily(2);
+                }
+                RecurringJob.AddOrUpdate<IBackupService>(BackupTaskId, (service) => service.BackupDatabase(CancellationToken.None),
+                    () => schedule, RecurringJobOptions);
+            }
         }
 
         setting = (await _unitOfWork.SettingsRepository.GetSettingAsync(ServerSettingKey.TaskCleanup, cancellationToken)).Value;

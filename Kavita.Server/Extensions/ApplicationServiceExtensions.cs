@@ -26,7 +26,7 @@ public static class ApplicationServiceExtensions
         services.AddScoped<UserContext>();
         services.AddScoped<IUserContext>(sp => sp.GetRequiredService<UserContext>());
 
-        services.AddKavitaDatabases();
+        services.AddKavitaDatabases(config);
         services.AddKavitaServices();
 
         services.AddScoped<IMigrationService, MigrationService>();

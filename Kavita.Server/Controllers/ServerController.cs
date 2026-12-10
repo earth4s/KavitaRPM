@@ -14,6 +14,7 @@ using Kavita.API.Services.SignalR;
 using Kavita.Common;
 using Kavita.Common.EnvironmentInfo;
 using Kavita.Common.Helpers;
+using Kavita.Database;
 using Kavita.Models.Constants;
 using Kavita.Models.DTOs.Jobs;
 using Kavita.Models.DTOs.MediaErrors;
@@ -97,6 +98,9 @@ public class ServerController(
     [HttpPost("backup-db")]
     public ActionResult BackupDatabase()
     {
+        if (unitOfWork.DataContext is PostgreSqlDataContext)
+            return Problem("Use PostgreSQL-native backup tooling for the prototype.", statusCode: 501);
+
         logger.LogInformation("{UserName} is backing up database of server from admin dashboard", Username!);
         RecurringJob.TriggerJob(TaskScheduler.BackupTaskId);
         return Ok();
@@ -172,6 +176,9 @@ public class ServerController(
     [HttpPost("debug-export")]
     public async Task<ActionResult> StartDebugExport()
     {
+        if (unitOfWork.DataContext is PostgreSqlDataContext)
+            return Problem("Debug exports are unavailable for the PostgreSQL prototype.", statusCode: 501);
+
         if (TaskScheduler.HasAlreadyEnqueuedTask<IDebugExportService>(s => s.ExportAsync(CancellationToken.None), checkRunningJobs: true))
         {
             return BadRequest(await localizationService.TranslateAsync(UserId, "job-already-running"));
