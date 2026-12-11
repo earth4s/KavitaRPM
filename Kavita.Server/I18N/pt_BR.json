@@ -46,7 +46,6 @@
     "generic-send-to": "Ocorreu um erro ao enviar o(s) arquivo(s) para o dispositivo",
     "series-doesnt-exist": "A série não existe",
     "bookmarks-empty": "Os marcadores não podem estar vazios",
-    "bookmark-doesnt-exist": "O marcador não existe",
     "must-be-defined": "{0} deve ser definido",
     "generic-favicon": "Ocorreu um problema ao buscar o favicon do domínio",
     "library-name-exists": "O nome da biblioteca já existe. Por favor, escolha um nome exclusivo para o servidor.",
@@ -295,5 +294,11 @@
     "cbl-repo-path-not-found": "{0} não foi encontrado no repositório CBL",
     "cbl-repo-download-failed": "Não é possível fazer download de {0} do repositório CBL",
     "github-unavailable": "GitHub não está disponível, tente novamente mais tarde",
-    "kobo-sync-disabled": "O KoboSync não está habilitado neste servidor"
+    "kobo-sync-disabled": "O KoboSync não está habilitado neste servidor",
+    "download-over-size-limit": "O arquivo neste URL tem mais de 30 MB",
+    "client-device-name-exists": "Outro dos seus dispositivos já usa este nome",
+    "kobo-device-profile-doesnt-exist": "O perfil do dispositivo Kobo não existe",
+    "kobo-image-processing-disabled": "O processamento de imagens está desativado neste servidor, então as configurações de imagem não podem ser alteradas",
+    "toc-page": "Página {0}",
+    "kobo-sync-on-deck-tag": "Em Andamento"
 }

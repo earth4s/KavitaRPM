@@ -103,7 +103,6 @@
     "job-already-running": "ジョブはすでに実行中です",
     "total-logs": "ログの合計数は 1 から 30 の間でなければなりません",
     "stats-permission-denied": "他のユーザーの統計情報を表示する権限がありません",
-    "bookmark-doesnt-exist": "ブックマークが存在しません",
     "must-be-defined": "{0} を定義する必要があります｡",
     "generic-favicon": "ドメインのファビコンの取得中に問題が発生しました",
     "invalid-filename": "無効なファイル名",
@@ -295,5 +294,11 @@
     "cbl-repo-path-not-found": "CBL リポジトリには {0} が見つかりませんでした",
     "cbl-repo-download-failed": "CBL リポジトリから {0} をダウンロードできませんでした",
     "github-unavailable": "GitHub は現在ご利用いただけません。しばらくしてからもう一度お試しください",
-    "kobo-sync-disabled": "このサーバーでは KoboSync は有効になっていません"
+    "kobo-sync-disabled": "このサーバーでは KoboSync は有効になっていません",
+    "download-over-size-limit": "この URL のファイルは 30 MB を超えています",
+    "client-device-name-exists": "お使いの別のデバイスですでにこの名前が使用されています",
+    "kobo-device-profile-doesnt-exist": "Kobo デバイスのプロファイルが存在しません",
+    "kobo-image-processing-disabled": "このサーバーでは画像処理が無効になっているため、画像設定を変更できません",
+    "toc-page": "ページ {0}",
+    "kobo-sync-on-deck-tag": "最近読んでいる本"
 }

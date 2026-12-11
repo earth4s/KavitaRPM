@@ -136,6 +136,10 @@ public static class MessageFactory
     /// </summary>
     public const string ScrobblingKeyExpired = "ScrobblingKeyExpired";
     /// <summary>
+    /// A scrobbling sync finished and at least one event failed
+    /// </summary>
+    public const string ScrobbleSyncCompleted = "ScrobbleSyncCompleted";
+    /// <summary>
     /// Order, Visibility, etc has changed on the Dashboard. UI will refresh the layout
     /// </summary>
     public const string DashboardUpdate = "DashboardUpdate";
@@ -571,7 +575,7 @@ public static class MessageFactory
             LibraryId = libraryId,
             SeriesId = seriesId,
             SeriesName = seriesName,
-        });
+        }, MessageEventPriority.Action);
     }
 
     public static SignalRMessageDto ScanSeriesNotNestedEvent(int libraryId, int seriesId, string seriesName)
@@ -633,6 +637,22 @@ public static class MessageFactory
             Title = title,
             SubTitle = subtitle,
             LibraryId = libraryId,
+            SeriesId = seriesId,
+            SeriesName = seriesName,
+        }, MessageEventPriority.Action);
+    }
+
+    public static SignalRMessageDto ScanSeriesFailedEvent(int libraryId, string libraryName, int seriesId, string seriesName, string error)
+    {
+        var title = $"Scan of {seriesName} in {libraryName} failed";
+
+        return CodedEvent(Error, MessageEventCode.ScanSeriesFailed, title, error, new
+        {
+            Name = Error,
+            Title = title,
+            SubTitle = error,
+            LibraryId = libraryId,
+            LibraryName = libraryName,
             SeriesId = seriesId,
             SeriesName = seriesName,
         });
@@ -1159,6 +1179,20 @@ public static class MessageFactory
             Progress = ProgressType.None,
             EventType = ProgressEventType.Single,
             Body = new ScrobblingKeyExpiredEventBodyDto(provider)
+        };
+    }
+
+    public static SignalRMessageDto ScrobbleSyncCompletedEvent(int sentCount, int failedCount)
+    {
+        return new SignalRMessageDto
+        {
+            Name = ScrobbleSyncCompleted,
+            Priority = MessageEventPriority.Action,
+            Title = "Scrobbling finished",
+            SubTitle = $"{sentCount} sent, {failedCount} failed",
+            Progress = ProgressType.None,
+            EventType = ProgressEventType.Single,
+            Body = new ScrobbleSyncCompletedEventBodyDto(sentCount, failedCount)
         };
     }
 

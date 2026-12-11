@@ -88,7 +88,7 @@ public sealed class LocalizedNamingContext
         IEntityNamingService namingService,
         ILocalizationService localizationService,
         int userId,
-        List<LibraryType> libraryTypes)
+        IEnumerable<LibraryType> libraryTypes)
     {
         var namingContexts = new Dictionary<LibraryType, LocalizedNamingContext>();
         foreach (var libraryType in libraryTypes.Distinct())
@@ -142,6 +142,19 @@ public sealed class LocalizedNamingContext
     {
         return _namingService.BuildChapterTitle(LibraryType, volume, chapter,
             VolumeLabel, ChapterLabel, IssueLabel, BookLabel);
+    }
+
+    /// <summary>
+    /// A chapter's title where it stands on its own, without the series or volume around it (a Kobo book title).
+    /// Never empty, and never an internal encoding such as "-100000"
+    /// </summary>
+    /// <example>"The Beginning" (title name), "Volume 22" (a volume file), "Volume 1 - Chapter 5", "Chapter 5"</example>
+    public string BuildStandaloneTitle(VolumeDto volume, ChapterDto chapter)
+    {
+        if (!string.IsNullOrEmpty(chapter.TitleName)) return chapter.TitleName;
+
+        var title = BuildChapterTitle(volume, chapter);
+        return string.IsNullOrEmpty(title) ? FormatChapterTitle(chapter) : title;
     }
 
     /// <summary>

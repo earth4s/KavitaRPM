@@ -324,13 +324,13 @@ public static partial class Parser
         new Regex(
             @"^(?!Vol)(?!Chapter)(?<Series>.+?)(-|_|\s|#)\d+(-\d+)?(권|화|話)",
             MatchOptions, RegexTimeout),
-        // [BAA]_Darker_than_Black_Omake-1, Bleach 001-002, Kodoja #001 (March 2016)
+        // [BAA]_Darker_than_Black_Omake-1, Bleach 001-002, Kodoja #001 (March 2016), Episode 20.cbz (no match)
         new Regex(
-            @"^(?!Vol)(?!Chapter)(?<Series>.+?)(-|_|\s|#)\d+(-\d+)?",
+            @"^(?!Vol)(?!Chapter)(?!(Ch(ap)?|Ep(isode)?)\.?\s*\d)(?<Series>.+?)(-|_|\s|#)\d+(-\d+)?",
             MatchOptions, RegexTimeout),
-        // Baketeriya ch01-05.zip, Akiiro Bousou Biyori - 01.jpg, Beelzebub_172_RHS.zip, Cynthia the Mission 29.rar, A Compendium of Ghosts - 031 - The Third Story_ Part 12 (Digital) (Cobalt001)
+        // Baketeriya ch01-05.zip, Akiiro Bousou Biyori - 01.jpg, Beelzebub_172_RHS.zip, Cynthia the Mission 29.rar, A Compendium of Ghosts - 031 - The Third Story_ Part 12 (Digital) (Cobalt001), Ch. 45.cbz (no match)
         new Regex(
-            @"^(?!Vol\.?)(?!Chapter)(?<Series>.+?)(\s|_|-)(?<!-)(ch|chapter)?\.?\d+-?\d*",
+            @"^(?!Vol\.?)(?!Chapter)(?!(Ch(ap)?|Ep(isode)?)\.?\s*\d)(?<Series>.+?)(\s|_|-)(?<!-)(ch|chapter)?\.?\d+-?\d*",
             MatchOptions, RegexTimeout),
         // [BAA]_Darker_than_Black_c1 (This is very greedy, make sure it's close to last)
         new Regex(
@@ -397,9 +397,9 @@ public static partial class Parser
         new Regex(
             @"^(?<Series>.+?)(?: |_)c(hapter) \d+",
             MatchOptions, RegexTimeout),
-        // Amazing Man Comics issue #25
+        // Amazing Man Comics issue #25, Amazing Man Comics issue #-1
         new Regex(
-            @"^(?<Series>.+?)(?: |_)i(ssue) #\d+",
+            @"^(?<Series>.+?)(?: |_)i(ssue) #-?\d+",
             MatchOptions, RegexTimeout),
         // Batman Wayne Family Adventures - Ep. 001 - Moving In
         new Regex(
@@ -409,9 +409,9 @@ public static partial class Parser
         new Regex(
             @"^(?<Series>.+?)Vol\.?\s?#?(?:\d+)",
             MatchOptions, RegexTimeout),
-        // Batman & Robin the Teen Wonder #0
+        // Batman & Robin the Teen Wonder #0, The Incredible Hulk #-1 (1997)
         new Regex(
-            @"^(?<Series>.*)(?: |_)#\d+",
+            @"^(?<Series>.*)(?: |_)#-?\d+",
             MatchOptions, RegexTimeout),
         // Batman & Catwoman - Trail of the Gun 01, Batman & Grendel (1996) 01 - Devil's Bones, Teen Titans v1 001 (1966-02) (digital) (OkC.O.M.P.U.T.O.-Novus)
         new Regex(
@@ -562,9 +562,9 @@ public static partial class Parser
         new Regex(
             @"(?<Series>.*(\d{4})?)( |_)(?:\((?<Chapter>\d+) of \d+)",
             MatchOptions, RegexTimeout),
-        // Batman Beyond 04 (of 6) (1999)
+        // Batman Beyond 04 (of 6) (1999). Skips "#-1 (of 3)", so the # rule below keeps the sign
         new Regex(
-            @"(?<Series>.+?)(?<Chapter>\d+)(\s|_|-)?\(of",
+            @"(?<Series>.+?)(?<!#-)(?<Chapter>\d+)(\s|_|-)?\(of",
             MatchOptions, RegexTimeout),
         // Batman Beyond 2.0 001 (2013)
         new Regex(
@@ -574,9 +574,9 @@ public static partial class Parser
         new Regex(
             @"^(?<Series>.+?)(?: |_)v(?<Volume>\d+)(?: |_)(c? ?)(?<Chapter>(\d+(\.\d)?)-?(\d+(\.\d)?)?)(c? ?)",
             MatchOptions, RegexTimeout),
-        // Batman & Robin the Teen Wonder #0
+        // Batman & Robin the Teen Wonder #0, The Incredible Hulk #-1 (1997)
         new Regex(
-            @"^(?<Series>.+?)(?:\s|_)#(?<Chapter>\d+)",
+            @"^(?<Series>.+?)(?:\s|_)#(?<Chapter>-?\d+)",
             MatchOptions, RegexTimeout),
         // Batman 2016 - Chapter 01, Batman 2016 - Issue 01, Batman 2016 - Issue #01, Blade Runner 2019 - Ch. 01
         new Regex(
@@ -618,7 +618,7 @@ public static partial class Parser
         // spawn-123, spawn-chapter-123 (from https://github.com/Girbons/comics-downloader)
         new Regex(
             @"^(?<Series>.+?)-(chapter-)?(?<Chapter>\d+)",
-            MatchOptions, RegexTimeout)
+            MatchOptions, RegexTimeout),
     ];
 
     private static readonly Regex[] MangaChapterRegex =
@@ -854,6 +854,11 @@ public static partial class Parser
 
     private static string FormatValue(string value, bool hasPart)
     {
+        if (value.StartsWith('-'))
+        {
+            return $"-{FormatValue(value[1..], hasPart)}";
+        }
+
         if (!value.Contains('-'))
         {
             return RemoveLeadingZeroes(hasPart ? AddChapterPart(value) : value);

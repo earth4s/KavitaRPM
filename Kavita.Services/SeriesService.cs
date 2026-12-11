@@ -26,6 +26,7 @@ using Kavita.Models.Entities.Enums;
 using Kavita.Models.Entities.Metadata;
 using Kavita.Models.Entities.MetadataMatching;
 using Kavita.Models.Entities.Person;
+using Kavita.Models.Extensions;
 using Kavita.Services.Comparators;
 using Kavita.Services.Extensions;
 using Kavita.Services.Helpers;
@@ -988,12 +989,10 @@ public class SeriesService(
             ],
         };
 
-        foreach (var stmt in await GetProfilePrivacyStatements(userId, requestingUserId, ct))
-        {
-            filter.Statements.Add(stmt);
-        }
+        var privacyRestrictions = await GetProfilePrivacyStatements(userId, requestingUserId, ct);
 
-        return await unitOfWork.SeriesRepository.GetSeriesDtoForLibraryIdAsync(userId, userParams, filter, ct: ct);
+        return await unitOfWork.SeriesRepository
+            .GetSeriesDtoForLibraryIdAsync(userId, userParams, filter, restrictions: privacyRestrictions, ct: ct);
     }
 
     public async Task<List<SeriesFilterStatementDto>> GetProfilePrivacyStatements(int userId, int requestingUserId,
@@ -1007,27 +1006,26 @@ public class SeriesService(
         var librariesUser = await unitOfWork.LibraryRepository.GetLibraryIdsForUserIdAsync(userId, ct: ct);
         var librariesRequestingUser = await unitOfWork.LibraryRepository.GetLibraryIdsForUserIdAsync(requestingUserId, ct: ct);
 
-        var libIds = librariesRequestingUser.Intersect(librariesUser);
+        var allowed = librariesUser.Intersect(librariesRequestingUser);
         if (socialPreferences.SocialLibraries.Count > 0)
-        {
-            libIds = libIds.Intersect(socialPreferences.SocialLibraries);
-        }
+            allowed = allowed.Intersect(socialPreferences.SocialLibraries);
 
-        var libraries = libIds.Select(id => id.ToString());
+        var librariesToHide = librariesUser.Except(allowed).Select(id => id.ToString()).ToList();
 
-        var ageRating = socialPreferences.SocialMaxAgeRating < requestingUser.AgeRestriction ? socialPreferences.SocialMaxAgeRating : requestingUser.AgeRestriction;
+        var ageRating = socialPreferences.SocialMaxAgeRating.MostRestrictive(requestingUser.AgeRestriction);
         var includeUnknowns = socialPreferences.SocialIncludeUnknowns && requestingUser.AgeRestrictionIncludeUnknowns;
 
-        List<SeriesFilterStatementDto> filters =
-        [
-            new()
-            {
-                Comparison = FilterComparison.Contains,
-                Field = SeriesFilterField.Libraries,
-                Value = string.Join(',', libraries),
-            }
+        List<SeriesFilterStatementDto> filters = [];
 
-        ];
+        if (librariesToHide.Count > 0)
+        {
+            filters.Add(new SeriesFilterStatementDto
+            {
+                Comparison = FilterComparison.NotContains,
+                Field = SeriesFilterField.Libraries,
+                Value = string.Join(',', librariesToHide),
+            });
+        }
 
         if (!includeUnknowns)
         {

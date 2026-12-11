@@ -57,7 +57,6 @@
     "volume-doesnt-exist": "Le volume n'existe pas",
     "bookmarks-empty": "Les marque-pages ne peuvent pas être vides",
     "no-cover-image": "Aucune image de couverture",
-    "bookmark-doesnt-exist": "Ce marque-page n'existe pas",
     "must-be-defined": "{0} doit être défini",
     "invalid-filename": "Nom de fichier invalide",
     "file-doesnt-exist": "Le fichier n'existe pas",
@@ -291,5 +290,15 @@
     "email.token-invalidated.header": "Votre jeton {{Provider}} a été invalidé en raison d'échecs de rafraîchissement répétés !",
     "email.token-invalidated.description": "Kavita ne se synchronisera plus avec {{Provider}} jusqu'au renouvellement de votre connexion.",
     "email.token-invalidated.cta": "RENOUVELER",
-    "email.token-invalidated.fallback-link-label": "Si le bouton ci-dessus ne fonctionne pas, veuillez trouver le lien ici :"
+    "email.token-invalidated.fallback-link-label": "Si le bouton ci-dessus ne fonctionne pas, veuillez trouver le lien ici :",
+    "download-over-size-limit": "Le fichier correspondant à cette URL fait plus de 30Mio",
+    "cbl-repo-path-not-found": "{0} n'a pas de correspondance dans le dépôt CBL",
+    "cbl-repo-download-failed": "Impossible de télécharger {0} du dépôt CBL",
+    "github-unavailable": "Github est injoignable, merci de réessayer plus tard",
+    "kobo-sync-disabled": "Kobosync n'est pas activé sur ce serveur",
+    "client-device-name-exists": "Un autre de vos appareils utilise déjà ce nom",
+    "kobo-device-profile-doesnt-exist": "Le profil de périphérique Kobo n'existe pas",
+    "kobo-image-processing-disabled": "Le traitement d'image est désactivé sur ce serveur, de sorte que les paramètres de l'image ne peuvent pas être modifiés",
+    "toc-page": "Page {0}",
+    "kobo-sync-on-deck-tag": "À suivre"
 }
