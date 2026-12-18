@@ -44,15 +44,40 @@ The stable job repackages official upstream release archives after SHA-256 verif
 
 The build workflow runs daily (05:17 UTC) and supports manual stable/nightly/both runs. Manual builds default to artifact-only; enable Publish only after signing setup. The publish job signs and verifies both packages, publishes non-overwriting versioned Release assets, generates signed DNF metadata, and fast-forwards only `rpm-builds`. A separate website workflow synchronizes the public metadata. The workflow never pushes to upstream or updates `develop`.
 
-### Maintainer setup (required before publishing)
+### Configure signing
 
-1. Under Settings → Secrets and variables → Actions, create secret `RPM_GPG_PRIVATE_KEY` with an ASCII-armored, dedicated RPM signing secret key usable non-interactively (without a passphrase). Keep the primary key offline where possible, limit the signing credential to this purpose, and never commit private keys.
-2. Create Actions variable `RPM_GPG_FINGERPRINT` with the full 40-character signing-key primary fingerprint. Verify and publish that fingerprint independently before asking clients to trust the key.
-3. Enable the workflow if Actions is disabled in the fork. Verify that Actions can upload releases and write to the pre-created `rpm-builds` branch without bypassing protected development branches.
-4. Run **Build and publish Kavita RPMs** manually in artifact-only mode. Test installation, start/stop, upgrade, data retention, and uninstall on the intended distributions and architectures before enabling publishing.
-5. Run with Publish enabled after successful validation. The public website is updated on its own scheduled Pages deployment.
+Only the publish job on `Main` uses the [rpm-signing environment](https://github.com/earth4s/KavitaRPM/settings/environments/31250739339/edit). Keep its deployment policy set to the single branch `Main` with no tags. Keep the private certification key and its revocation certificate offline. Use a dedicated, passphrase-protected RSA signing subkey with only the `S` capability. The validation workflow uses disposable keys and a local test remote.
 
-Never publish unverified or unsigned packages. A missing key or failing build/signature stops publication; an existing Release isn't overwritten. For a packaging revision increment the stable Release value in the build script (nightly tag policy may also need a revision) before rebuilding a published source version. Key rotation requires an intentional trust transition.
+On the offline host, identify both full fingerprints. Export exactly one signing subkey with the trailing `!` and keep the armored export private.
+
+```bash
+gpg --list-secret-keys --with-subkey-fingerprint
+# Set PRIMARY and SIGNER to the two full fingerprints from the listing.
+umask 077
+gpg --armor --export-secret-subkeys "${SIGNER}!" > signing-subkey.asc
+gpg --armor --export "${PRIMARY}" > RPM-GPG-KEY-321st
+```
+
+Use the **environment** settings for all four values. Remove any old repository-level copies after migrating them. Never commit the private export or passphrase, or enter them as workflow inputs.
+
+| Type | Name | Value |
+| --- | --- | --- |
+| Secret | `RPM_GPG_PRIVATE_KEY` | Entire ASCII-armored secret subkey export |
+| Secret | `RPM_GPG_PASSPHRASE` | Single-line passphrase protecting this subkey |
+| Variable | `RPM_GPG_FINGERPRINT` | 40 hexadecimal characters of the offline primary fingerprint |
+| Variable | `RPM_GPG_SUBKEY_FINGERPRINT` | 40 hexadecimal characters of the signing subkey fingerprint |
+
+Verify the primary fingerprint through an independent channel before trusting the key. Test the artifact-only build and installation on the target systems. For first publication run **Build and publish Kavita RPMs** on `Main` with **Publish** enabled and leave `previous_signer` empty. Missing or invalid credentials block publication. The website synchronizes hourly. Check the [public key directory](https://rpm.321st.dev/kavita/keys/) and compare both fingerprints.
+
+### Rotate a signing key
+
+1. Record the live `keys/SIGNING-FINGERPRINT` from `rpm-builds`. For a legacy publication with only `FINGERPRINT`, use that primary fingerprint. Create a replacement signing subkey offline before the old one expires. Retain earlier public subkeys in the certificate.
+2. Export the new public certificate and communicate its fingerprints independently. To distribute the certificate in advance, use the website's `kavita/keys/staged/` folder. Clients may need to refresh their trusted certificate for both RPM and DNF metadata. Verify the new certificate before importing it and keep both signature checks enabled.
+3. Update the environment subkey secret, passphrase and subkey fingerprint. For a new primary also update the primary fingerprint. Scheduled runs cannot authorize a change of signer.
+4. Run **Build and publish Kavita RPMs** manually on `Main` with **Publish** enabled. Enter the old signing fingerprint in `previous_signer`. Select **both** if both channels are live. Changing the primary requires a successful build for every live channel in that run.
+5. Verify the new fingerprints and both channels on the website. Remove any staged copy when finished. Previous public certificates remain under `keys/archive/` for historical verification. Clients continue using `keys/RPM-GPG-KEY-321st`. Treat a compromised key as a revocation incident and distribute the revocation separately.
+
+The workflow pins the exact signer for RPMs and `repomd.xml`, verifies signatures before release, and publishes the keys and metadata together on `rpm-builds`. Release tags include the signing fingerprint so a rotation never overwrites a signed asset. Re-signing does not change RPM version ordering. Increment the RPM release for packaging changes or to force an upgrade.
 
 ## License and attribution
 

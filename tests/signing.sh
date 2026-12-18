@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Exercise the real signing path with temporary keys, a local bare remote and a fake gh.
+set -euo pipefail
+umask 077
+root=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+export GNUPGHOME="$tmp/offline"
+trap 'gpgconf --kill all || :; rm -rf "$tmp"' EXIT
+cd "$tmp"
+mkdir -m 700 offline bin releases
+export PATH="$tmp/bin:$PATH" RELEASES="$tmp/releases"
+unset GH_TOKEN GITHUB_TOKEN
+export GITHUB_REPOSITORY=earth4s/KavitaRPM GITHUB_REF=refs/heads/Main GITHUB_EVENT_NAME=workflow_dispatch
+export GITHUB_SHA=1111111111111111111111111111111111111111
+git init -q --bare remote
+git init -q -b rpm-builds published
+git -C published remote add origin "$tmp/remote"
+git -C published -c user.name=Example -c user.email=test@example.invalid commit -q --allow-empty -m Initial
+cat > bin/gh <<'GH'
+#!/usr/bin/env bash
+set -eu
+[[ $1 == release ]]
+case "$2" in
+  view) test -d "$RELEASES/$3" ;;
+  create) mkdir "$RELEASES/$3"; cp "$4" "$5" "$RELEASES/$3/" ;;
+  download) cp "$RELEASES/$3/"*.rpm "${!#}/" ;;
+  *) exit 2 ;;
+esac
+GH
+chmod 700 bin/gh
+mkdir -p incoming/rpm-stable
+echo stable > incoming/rpm-stable/channel
+echo rpm-stable-v1.0-1 > incoming/rpm-stable/release-tag
+echo https://github.com/Kareadita/Kavita/tree/v1.0 > incoming/rpm-stable/source-url
+cat > fixture.spec <<'SPEC'
+Name: kavita
+Version: 1.0
+Release: 1
+Summary: Signing test
+License: MIT
+%description
+Disposable signing fixture.
+%install
+mkdir -p %{buildroot}/usr/share/kavita
+echo test > %{buildroot}/usr/share/kavita/test
+%files
+/usr/share/kavita/test
+SPEC
+for arch in x86_64 aarch64; do
+  rpmbuild --quiet -bb --target "$arch" --define "_topdir $tmp/build" fixture.spec
+  cp build/RPMS/"$arch"/*.rpm incoming/rpm-stable/
+done
+
+password="disposable pass $(openssl rand -hex 12)"
+offline() { gpg --batch --pinentry-mode loopback --passphrase-fd 3 "$@" 3<<<"$password"; }
+new_primary() {
+  offline --quick-generate-key "$1 <test@example.invalid>" rsa2048 cert 1d
+  RPM_GPG_FINGERPRINT=$(gpg --with-colons --list-keys "$1" | awk -F: '$1=="fpr" && !p {print $10; p=1}')
+  export RPM_GPG_FINGERPRINT
+}
+new_subkey() {
+  offline --quick-add-key "$RPM_GPG_FINGERPRINT" rsa2048 sign 1d
+  RPM_GPG_SUBKEY_FINGERPRINT=$(gpg --with-colons --list-keys "$RPM_GPG_FINGERPRINT" | awk -F: '$1=="fpr" {s=$10} END {print s}')
+  RPM_GPG_PRIVATE_KEY=$(offline --armor --export-secret-subkeys "$RPM_GPG_SUBKEY_FINGERPRINT!")
+  export RPM_GPG_SUBKEY_FINGERPRINT RPM_GPG_PRIVATE_KEY
+}
+publish() { bash "$root/scripts/publish-rpm.sh" incoming published; }
+reject() {
+  local before
+  before=$(git -C published rev-parse HEAD)
+  if publish > reject.log 2>&1; then echo "Unexpected success: $1"; exit 1; fi
+  [[ $before == "$(git -C published rev-parse HEAD)" ]]
+  echo "Correctly rejected $1"
+}
+export RPM_GPG_PASSPHRASE="$password"
+new_primary "First fixture"
+new_subkey
+GITHUB_REF=refs/heads/develop reject "wrong branch"
+RPM_GPG_PASSPHRASE='' reject "empty passphrase"
+RPM_GPG_PASSPHRASE='wrong' reject "wrong passphrase"
+RPM_GPG_SUBKEY_FINGERPRINT="$GITHUB_SHA" reject "wrong subkey"
+RPM_GPG_PRIVATE_KEY=$(offline --armor --export-secret-keys "$RPM_GPG_FINGERPRINT") reject "private primary"
+[[ -z $(ls -A releases) ]]
+publish
+keys=published/keys
+cert=$keys/RPM-GPG-KEY-321st
+cp "$cert" first.asc
+old=$RPM_GPG_SUBKEY_FINGERPRINT
+[[ $(<"$keys/SIGNING-FINGERPRINT") == "$old" ]]
+publish # Verify and reuse the immutable assets.
+new_subkey
+reject "unapproved rotation"
+GITHUB_EVENT_NAME=schedule PREVIOUS_SIGNER="$old" reject "scheduled rotation"
+PREVIOUS_SIGNER="$old" publish
+cmp first.asc "$keys/archive/$RPM_GPG_FINGERPRINT-$(sha256sum first.asc | cut -d' ' -f1).asc"
+gpg --batch --with-colons --show-keys "$cert" | grep -F "$old"
+[[ $(<"$keys/SIGNING-FINGERPRINT") == "$RPM_GPG_SUBKEY_FINGERPRINT" ]]
+old=$RPM_GPG_SUBKEY_FINGERPRINT
+new_primary "Second fixture"
+new_subkey
+reject "unapproved primary change"
+PREVIOUS_SIGNER="$old" publish
+[[ $(<"$keys/FINGERPRINT") == "$RPM_GPG_FINGERPRINT" ]]
+[[ $(find releases -name '*.rpm' | wc -l) == 6 ]]
+[[ $(git --git-dir=remote rev-parse rpm-builds) == "$(git -C published rev-parse HEAD)" ]]
+if grep -r -F 'PRIVATE KEY BLOCK' published/keys; then exit 1; fi
+echo "Signed and verified both architectures, release reuse, subkey and primary rotation."

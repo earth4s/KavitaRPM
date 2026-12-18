@@ -14,6 +14,10 @@ on:
         description: Publish signed packages (requires signing key)
         type: boolean
         default: false
+      previous_signer:
+        description: For rotation only, enter the full currently published signing fingerprint
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -82,13 +86,13 @@ jobs:
           retention-days: 7
   publish:
     needs: [plan, build]
-    if: always() && needs.plan.result == 'success' && github.repository == 'earth4s/KavitaRPM' && github.ref == 'refs/heads/Main' && (github.event_name == 'schedule' || inputs.publish == true)
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        channel: ${{ fromJSON(needs.plan.outputs.channels) }}
-    runs-on: ubuntu-latest
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      github.repository == 'earth4s/KavitaRPM' &&
+      github.ref_type == 'branch' && github.ref == 'refs/heads/Main' &&
+      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish == true))
+    environment: rpm-signing
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
@@ -102,8 +106,9 @@ jobs:
           path: published
       - uses: actions/download-artifact@v5
         with:
-          name: rpm-${{ matrix.channel }}
+          pattern: rpm-*
           path: incoming
+          merge-multiple: false
       - name: Install publishing dependencies
         run: |
           sudo apt-get update
@@ -112,5 +117,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+          RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
+          RPM_GPG_SUBKEY_FINGERPRINT: ${{ vars.RPM_GPG_SUBKEY_FINGERPRINT }}
+          PREVIOUS_SIGNER: ${{ inputs.previous_signer }}
           RPM_GPG_FINGERPRINT: ${{ vars.RPM_GPG_FINGERPRINT }}
         run: bash scripts/publish-rpm.sh incoming published
