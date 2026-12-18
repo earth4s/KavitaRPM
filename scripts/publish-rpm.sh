@@ -19,6 +19,17 @@ source "$scripts/signing.sh"
 incoming=$(realpath "${1:?build artifacts directory}")
 repo=$(realpath "${2:?rpm-builds checkout}")
 [[ -d $incoming/rpm-stable || -d $incoming/rpm-nightly ]] || die "No completed build artifacts"
+case "${REQUESTED_CHANNEL:?}" in
+  stable) [[ ! -e $incoming/rpm-nightly ]] || die "Unexpected nightly artifact" ;;
+  nightly) [[ ! -e $incoming/rpm-stable ]] || die "Unexpected stable artifact" ;;
+  both) ;;
+  *) die "Invalid channel" ;;
+esac
+if [[ $GITHUB_EVENT_NAME == schedule && -z $primary$signer$secret$passphrase &&
+      ! -e $repo/keys && ! -e $repo/stable && ! -e $repo/nightly ]]; then
+  echo "::notice::Builds are available as artifacts. Configure rpm-signing to start publishing."
+  exit 0
+fi
 work=$(mktemp -d)
 export GNUPGHOME="$work/gnupg"
 trap 'gpgconf --kill all || :; rm -rf "$work"' EXIT
@@ -48,7 +59,7 @@ prepare_channel() {
     [[ ${#files[@]} == 1 && -f ${files[0]} ]]
     rpmfile=${files[0]}
     [[ $(basename "$rpmfile") =~ ^kavita-[A-Za-z0-9._+-]+\.rpm$ ]]
-    [[ $(rpm -qp --queryformat '%{NAME} %{ARCH}' "$rpmfile") == "kavita $arch" ]]
+    [[ $(rpm --dbpath "$work/rpmdb" -qp --queryformat '%{NAME} %{ARCH}' "$rpmfile") == "kavita $arch" ]]
     if [[ -f $dir/new-release ]]; then
       rpmsign --define "_gpg_name $signer!" --define "__gpg /usr/bin/gpg" --addsign "$rpmfile"
     fi

@@ -56,7 +56,10 @@ prepare_signer() {
   printf '%s\n' "$primary" > "$keys/FINGERPRINT"
   printf '%s\n' "$signer" > "$keys/SIGNING-FINGERPRINT"
   mkdir "$work/rpmdb"
-  rpm --dbpath "$work/rpmdb" --import "$cert"
+  # RPM 4.18 reports only a short key ID. Exclude all other subkeys from its
+  # temporary trust database while keeping the full certificate for clients.
+  gpg --batch --armor --export-filter "drop-subkey=fpr != $signer" --export "$primary" > "$work/verify.asc"
+  rpm --dbpath "$work/rpmdb" --import "$work/verify.asc"
 }
 
 verify_package() {

@@ -11,6 +11,7 @@ mkdir -m 700 offline bin releases
 export PATH="$tmp/bin:$PATH" RELEASES="$tmp/releases"
 unset GH_TOKEN GITHUB_TOKEN
 export GITHUB_REPOSITORY=earth4s/KavitaRPM GITHUB_REF=refs/heads/Main GITHUB_EVENT_NAME=workflow_dispatch
+export REQUESTED_CHANNEL=both
 export GITHUB_SHA=1111111111111111111111111111111111111111
 git init -q --bare remote
 git init -q -b rpm-builds published
@@ -73,11 +74,19 @@ reject() {
   echo "Correctly rejected $1"
 }
 export RPM_GPG_PASSPHRASE="$password"
+GITHUB_EVENT_NAME=schedule RPM_GPG_PRIVATE_KEY='' RPM_GPG_PASSPHRASE='' RPM_GPG_FINGERPRINT='' RPM_GPG_SUBKEY_FINGERPRINT='' publish
+[[ ! -d published/keys ]]
+password=''
+new_primary "Unprotected fixture"
+new_subkey
+reject "unprotected signing subkey"
+password="$RPM_GPG_PASSPHRASE"
 new_primary "First fixture"
 new_subkey
 GITHUB_REF=refs/heads/develop reject "wrong branch"
 RPM_GPG_PASSPHRASE='' reject "empty passphrase"
 RPM_GPG_PASSPHRASE='wrong' reject "wrong passphrase"
+RPM_GPG_FINGERPRINT="$GITHUB_SHA" reject "wrong primary"
 RPM_GPG_SUBKEY_FINGERPRINT="$GITHUB_SHA" reject "wrong subkey"
 RPM_GPG_PRIVATE_KEY=$(offline --armor --export-secret-keys "$RPM_GPG_FINGERPRINT") reject "private primary"
 [[ -z $(ls -A releases) ]]
@@ -89,6 +98,7 @@ old=$RPM_GPG_SUBKEY_FINGERPRINT
 [[ $(<"$keys/SIGNING-FINGERPRINT") == "$old" ]]
 publish # Verify and reuse the immutable assets.
 new_subkey
+RPM_GPG_PRIVATE_KEY=$(offline --armor --export-secret-subkeys "$RPM_GPG_FINGERPRINT") PREVIOUS_SIGNER="$old" reject "multiple private subkeys"
 reject "unapproved rotation"
 GITHUB_EVENT_NAME=schedule PREVIOUS_SIGNER="$old" reject "scheduled rotation"
 PREVIOUS_SIGNER="$old" publish
@@ -96,12 +106,23 @@ cmp first.asc "$keys/archive/$RPM_GPG_FINGERPRINT-$(sha256sum first.asc | cut -d
 gpg --batch --with-colons --show-keys "$cert" | grep -F "$old"
 [[ $(<"$keys/SIGNING-FINGERPRINT") == "$RPM_GPG_SUBKEY_FINGERPRINT" ]]
 old=$RPM_GPG_SUBKEY_FINGERPRINT
+cp -a incoming/rpm-stable incoming/rpm-nightly
+echo nightly > incoming/rpm-nightly/channel
+echo rpm-nightly-fixture > incoming/rpm-nightly/release-tag
+REQUESTED_CHANNEL=stable reject "unexpected artifact"
+publish
+mv incoming/rpm-nightly saved-nightly
 new_primary "Second fixture"
 new_subkey
 reject "unapproved primary change"
+PREVIOUS_SIGNER="$old" reject "primary rotation missing a live channel"
+mv saved-nightly incoming/rpm-nightly
 PREVIOUS_SIGNER="$old" publish
+for channel in stable nightly; do
+  grep -F -- "-key-$RPM_GPG_SUBKEY_FINGERPRINT" "published/$channel/latest-release"
+done
 [[ $(<"$keys/FINGERPRINT") == "$RPM_GPG_FINGERPRINT" ]]
-[[ $(find releases -name '*.rpm' | wc -l) == 6 ]]
+[[ $(find releases -name '*.rpm' | wc -l) == 10 ]]
 [[ $(git --git-dir=remote rev-parse rpm-builds) == "$(git -C published rev-parse HEAD)" ]]
 if grep -r -F 'PRIVATE KEY BLOCK' published/keys; then exit 1; fi
 echo "Signed and verified both architectures, release reuse, subkey and primary rotation."

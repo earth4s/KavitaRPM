@@ -67,7 +67,7 @@ Use the **environment** settings for all four values. Remove any old repository-
 | Variable | `RPM_GPG_FINGERPRINT` | 40 hexadecimal characters of the offline primary fingerprint |
 | Variable | `RPM_GPG_SUBKEY_FINGERPRINT` | 40 hexadecimal characters of the signing subkey fingerprint |
 
-Verify the primary fingerprint through an independent channel before trusting the key. Test the artifact-only build and installation on the target systems. For first publication run **Build and publish Kavita RPMs** on `Main` with **Publish** enabled and leave `previous_signer` empty. Missing or invalid credentials block publication. The website synchronizes hourly. Check the [public key directory](https://rpm.321st.dev/kavita/keys/) and compare both fingerprints.
+Verify the primary fingerprint through an independent channel before trusting the key. Test the artifact-only build and installation on the target systems. For first publication run **Build and publish Kavita RPMs** on `Main` with **Publish** enabled and leave `previous_signer` empty. Before setup, scheduled builds remain artifact-only. Incomplete or invalid credentials block publication. The website synchronizes hourly. Check the [public key directory](https://rpm.321st.dev/kavita/keys/) and compare both fingerprints.
 
 ### Rotate a signing key
 

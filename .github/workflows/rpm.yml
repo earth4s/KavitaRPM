@@ -119,6 +119,7 @@ jobs:
           RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
           RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
           RPM_GPG_SUBKEY_FINGERPRINT: ${{ vars.RPM_GPG_SUBKEY_FINGERPRINT }}
+          REQUESTED_CHANNEL: ${{ inputs.channel || 'both' }}
           PREVIOUS_SIGNER: ${{ inputs.previous_signer }}
           RPM_GPG_FINGERPRINT: ${{ vars.RPM_GPG_FINGERPRINT }}
         run: bash scripts/publish-rpm.sh incoming published
