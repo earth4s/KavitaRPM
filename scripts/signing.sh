@@ -38,6 +38,16 @@ prepare_signer() {
     die "Published key is missing"
   fi
 
+  # The agent can protect a cleartext key on import. Check the export first.
+  # Tag 7 is a secret subkey. Ignore the dummy primary and any stub subkeys.
+  # Never log packet listings, which can contain private material.
+  printf '%s\n' "$secret" | gpg --batch --no-tty --list-packets 2>/dev/null |
+    awk '
+      /^# off=/ {subkey=($0 ~ / tag=7 /)}
+      subkey && /gnu-dummy/ {subkey=0}
+      subkey && /\[v4 protected\]/ {protected_count++}
+      END {exit (protected_count != 1)}
+    ' || die "Expected one passphrase-protected subkey in the original export"
   printf '%s\n' "$secret" | gpg --batch --pinentry-mode loopback --passphrase-fd 3 --import 3<<<"$passphrase"
   unset secret
   grip=$(gpg --batch --with-colons --with-keygrip --list-secret-keys |

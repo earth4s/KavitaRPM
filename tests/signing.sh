@@ -80,6 +80,7 @@ password=''
 new_primary "Unprotected fixture"
 new_subkey
 reject "unprotected signing subkey"
+grep -q 'passphrase-protected subkey in the original export' reject.log
 password="$RPM_GPG_PASSPHRASE"
 new_primary "First fixture"
 new_subkey
