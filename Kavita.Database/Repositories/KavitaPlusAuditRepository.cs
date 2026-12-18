@@ -268,6 +268,7 @@ public class KavitaPlusAuditRepository(DataContext context) : IKavitaPlusAuditRe
                         ReadStatus = p.ReadStatus,
                         Provider = p.Provider,
                         LibraryType = p.LibraryType,
+                        ExtraInformation = p.ExtraInformation,
                     };
                 }
             }

@@ -243,6 +243,8 @@ public class MigrationService(IUnitOfWork unitOfWork, DataContext context, IVers
             await new ManualMigrationEnsureKoboSyncKey().RunAsync(context, logger);
             await new ManualMigrationClearScrobbleErrors().RunAsync(context, logger);
             await new ManualMigrateClientDeviceTypes().RunAsync(context, logger);
+            await new ManualMigrateKoboFixedLayoutReannounce().RunAsync(context, logger);
+            await new ManualMigrateNormalizedUsername().RunAsync(context, logger);
 
             #endregion
 

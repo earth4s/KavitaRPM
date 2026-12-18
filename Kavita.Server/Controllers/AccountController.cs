@@ -96,14 +96,14 @@ public class AccountController(UserManager<AppUser> userManager,
     /// Returns the current user, as it would from login
     /// </summary>
     /// <returns></returns>
-    /// <exception cref="UnauthorizedAccessException"></exception>
+    /// <exception cref="KavitaUnauthenticatedUserException"></exception>
     /// <remarks>Does not return tokens for the user</remarks>
     [HttpGet]
     public async Task<ActionResult<UserDto>> GetCurrentUserAsync()
     {
         var ct = HttpContext.RequestAborted;
         var user = await unitOfWork.UserRepository.GetUserByIdAsync(UserId, AppUserIncludes.UserPreferences | AppUserIncludes.SideNavStreams | AppUserIncludes.AuthKeys, ct);
-        if (user == null) throw new UnauthorizedAccessException();
+        if (user == null) throw new KavitaUnauthenticatedUserException();
 
         var roles = await userManager.GetRolesAsync(user);
         if (!roles.Contains(PolicyConstants.LoginRole) && !roles.Contains(PolicyConstants.AdminRole)) return Unauthorized(await localizationService.TranslateAsync(user.Id, "disabled-account"));
@@ -1134,28 +1134,6 @@ public class AccountController(UserManager<AppUser> userManager,
         return Ok(user.EmailConfirmed);
     }
 
-    [AllowAnonymous]
-    [HttpPost("confirm-migration-email")]
-    public async Task<ActionResult<UserDto>> ConfirmMigrationEmail(ConfirmMigrationEmailDto dto)
-    {
-        var ct = HttpContext.RequestAborted;
-        var user = await unitOfWork.UserRepository.GetUserByEmailAsync(dto.Email, ct: ct);
-        if (user == null) return BadRequest(BadCredentialsMessage);
-
-        if (!await ConfirmEmailToken(dto.Token, user))
-        {
-            logger.LogInformation("confirm-migration-email email token is invalid");
-            return BadRequest(BadCredentialsMessage);
-        }
-
-        await unitOfWork.CommitAsync(ct);
-
-        user = await unitOfWork.UserRepository.GetUserByUsernameAsync(user.UserName!,
-            AppUserIncludes.UserPreferences | AppUserIncludes.AuthKeys, ct);
-
-        return Ok(await ConstructUserDto(user!, await userManager.GetRolesAsync(user!), ct: HttpContext.RequestAborted));
-    }
-
     /// <summary>
     /// Resend an invite to a user already invited
     /// </summary>
@@ -1182,7 +1160,11 @@ public class AccountController(UserManager<AppUser> userManager,
         unitOfWork.UserRepository.Update(user);
         await unitOfWork.CommitAsync(ct);
 
-        var emailLink = await emailService.GenerateEmailLink(Request, token, "confirm-email-update", user.Email);
+
+        // No password & Kavita created => is not yet setup
+        var isPendingInvite = string.IsNullOrEmpty(user.PasswordHash) && user.IdentityProvider == IdentityProvider.Kavita;
+        var emailLink = await emailService.GenerateEmailLink(Request, token, isPendingInvite ? "confirm-email" : "confirm-email-update", user.Email);
+
         logger.LogCritical("[Email Migration]: Email Link for {UserName}: {Link}", user.UserName!.Sanitize(), emailLink.Sanitize());
 
         if (!emailService.IsValidEmail(user.Email))
@@ -1271,7 +1253,7 @@ public class AccountController(UserManager<AppUser> userManager,
         var authKey = await unitOfWork.UserRepository.GetAuthKeyById(authKeyId, ct);
         if (authKey is null || authKey.AppUserId != UserId) return NotFound();
 
-        return Ok(baseUrl + "Kobo/" + authKey);
+        return Ok(baseUrl + "Kobo/" + authKey.Key);
     }
 
 

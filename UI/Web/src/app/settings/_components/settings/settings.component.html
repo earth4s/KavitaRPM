@@ -23,7 +23,7 @@
           @case (SettingsTabId.Activity) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="col-xxl-6 col-12">
+                <div class="col-xxl-6 col-12 mb-4">
                   <app-server-activity />
                 </div>
               } @loading (after 100ms) {
@@ -37,7 +37,7 @@
           @case (SettingsTabId.AdminDevices) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="col-xxl-12 col-12">
+                <div class="col-xxl-12 col-12 mb-4">
                   <app-server-devices />
                 </div>
               } @loading (after 100ms) {
@@ -51,7 +51,7 @@
           @case (SettingsTabId.General) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="col-xxl-6 col-12">
+                <div class="col-xxl-6 col-12 mb-4">
                   <app-manage-settings />
                 </div>
               } @loading (after 100ms) {
@@ -65,7 +65,7 @@
           @case (SettingsTabId.OpenIDConnect) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="col-xxl-6 col-12">
+                <div class="col-xxl-6 col-12 mb-4">
                   <app-manage-open-idconnect />
                 </div>
               } @loading (after 100ms) {
@@ -79,7 +79,7 @@
           @case (SettingsTabId.Email) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="col-xxl-6 col-12">
+                <div class="col-xxl-6 col-12 mb-4">
                   <app-manage-email-settings />
                 </div>
               } @loading (after 100ms) {
@@ -93,7 +93,7 @@
           @case (SettingsTabId.Media) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="col-xxl-6 col-12">
+                <div class="col-xxl-6 col-12 mb-4">
                   <app-manage-media-settings />
                 </div>
               } @loading (after 100ms) {
@@ -107,7 +107,7 @@
           @case (SettingsTabId.Users) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-manage-users />
                 </div>
               } @loading (after 100ms) {
@@ -121,7 +121,7 @@
           @case (SettingsTabId.Libraries) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-manage-library />
                 </div>
               } @loading (after 100ms) {
@@ -134,7 +134,7 @@
 
           @case (SettingsTabId.RemapRules) {
             @defer (on immediate) {
-              <div class="scale col-md-12">
+              <div class="scale col-md-12 mb-4">
                 <app-manage-remap-rules />
               </div>
             } @loading (after 100ms) {
@@ -147,7 +147,7 @@
           @case (SettingsTabId.ManageMetadata) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-manage-public-metadata-settings />
                 </div>
               } @loading (after 100ms) {
@@ -161,7 +161,7 @@
           @case (SettingsTabId.MediaIssues) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-manage-media-issues />
                 </div>
               } @loading (after 100ms) {
@@ -175,7 +175,7 @@
           @case (SettingsTabId.EmailHistory) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-email-history />
                 </div>
               } @loading (after 100ms) {
@@ -189,7 +189,7 @@
           @case (SettingsTabId.System) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-manage-system />
                 </div>
               } @loading (after 100ms) {
@@ -203,7 +203,7 @@
           @case (SettingsTabId.Statistics) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-server-stats />
                 </div>
               } @loading (after 100ms) {
@@ -217,7 +217,7 @@
           @case (SettingsTabId.Tasks) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-manage-tasks-settings />
                 </div>
               } @loading (after 100ms) {
@@ -231,7 +231,7 @@
           @case (SettingsTabId.KavitaPlusLicense) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-license />
                 </div>
               } @loading (after 100ms) {
@@ -245,7 +245,7 @@
           @case (SettingsTabId.ManageKavitaPlusActivity) {
             @if (hasActiveLicense() && accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-manage-kavitaplus-activity />
                 </div>
               } @loading (after 100ms) {
@@ -259,7 +259,7 @@
           @case (SettingsTabId.MatchedMetadata) {
             @if (hasActiveLicense() && accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-manage-matched-metadata />
                 </div>
               } @loading (after 100ms) {
@@ -273,7 +273,7 @@
           @case (SettingsTabId.ManageUserTokens) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-manage-user-tokens />
                 </div>
               } @loading (after 100ms) {
@@ -287,7 +287,7 @@
           @case (SettingsTabId.MappingsImport) {
             @if (accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-import-mappings />
                 </div>
               } @loading (after 100ms) {
@@ -301,7 +301,7 @@
           @case (SettingsTabId.MetaApiConnections) {
             @if (hasActiveLicense() && accountService.hasAdminRole()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-manage-meta-api-connections />
                 </div>
               } @loading (after 100ms) {
@@ -316,7 +316,7 @@
           @case (SettingsTabId.Scrobbling) {
             @if (hasActiveLicense()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-manage-scrobling />
                 </div>
               } @loading (after 100ms) {
@@ -330,7 +330,7 @@
           @case (SettingsTabId.Metadata) {
             @if (hasActiveLicense()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-manage-metadata-settings />
                 </div>
               } @loading (after 100ms) {
@@ -344,7 +344,7 @@
           @case (SettingsTabId.ScrobblingHolds) {
             @if (hasActiveLicense()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-user-holds />
                 </div>
               } @loading (after 100ms) {
@@ -358,7 +358,7 @@
           @case (SettingsTabId.MyActivity) {
             @if (hasActiveLicense()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-kavitaplus-activity />
                 </div>
               } @loading (after 100ms) {
@@ -372,7 +372,7 @@
           @case (SettingsTabId.MALStackImport) {
             @if (hasActiveLicense()) {
               @defer (on immediate) {
-                <div class="scale col-md-12">
+                <div class="scale col-md-12 mb-4">
                   <app-import-mal-collection />
                 </div>
               } @loading (after 100ms) {
@@ -386,7 +386,7 @@
           <!-- User Tabs -->
           @case (SettingsTabId.Account) {
             @defer (on immediate) {
-              <div class="col-xxl-6 col-12">
+              <div class="col-xxl-6 col-12 mb-4">
                 <app-account-settings />
               </div>
             } @loading (after 100ms) {
@@ -398,7 +398,7 @@
 
           @case (SettingsTabId.Preferences) {
             @defer (on immediate) {
-              <div class="col-xxl-6 col-12">
+              <div class="col-xxl-6 col-12 mb-4">
                 <app-manga-user-preferences />
               </div>
             } @loading (after 100ms) {
@@ -409,7 +409,7 @@
           }
           @case (SettingsTabId.Connections) {
             @defer (on immediate) {
-              <div>
+              <div class="mb-4">
                 <app-manage-scrobble-providers />
               </div>
             } @loading (after 100ms) {
@@ -421,7 +421,7 @@
 
           @case (SettingsTabId.CustomKeyBinds) {
             @defer (on immediate) {
-              <div class="col-xxl-6 col-12">
+              <div class="col-xxl-6 col-12 mb-4">
                 <app-manage-custom-key-binds />
               </div>
             } @loading (after 100ms) {
@@ -433,7 +433,7 @@
 
           @case (SettingsTabId.Customize) {
             @defer (on immediate) {
-              <div class="scale col-md-12">
+              <div class="scale col-md-12 mb-4">
                 <app-manage-customization />
               </div>
             } @loading (after 100ms) {
@@ -445,7 +445,7 @@
 
           @case (SettingsTabId.Clients) {
             @defer (on immediate) {
-              <div class="scale col-md-12">
+              <div class="scale col-md-12 mb-4">
                 <app-manage-auth-keys />
               </div>
             } @loading (after 100ms) {
@@ -460,7 +460,7 @@
               <div class="col-12">
                 <app-manage-kobo />
               </div>
-              <div class="col-12">
+              <div class="col-12 mb-4">
                 <app-manage-kobo-sync-points />
               </div>
             } @loading (after 100ms) {
@@ -472,7 +472,7 @@
 
           @case (SettingsTabId.Theme) {
             @defer (on immediate) {
-              <div class="scale col-md-12">
+              <div class="scale col-md-12 mb-4">
                 <app-theme-manager />
               </div>
             } @loading (after 100ms) {
@@ -484,7 +484,7 @@
 
           @case (SettingsTabId.Font) {
             @defer (on immediate) {
-              <div class="scale col-md-12">
+              <div class="scale col-md-12 mb-4">
                 <app-font-manager />
               </div>
             } @loading (after 100ms) {
@@ -496,7 +496,7 @@
 
           @case (SettingsTabId.Devices) {
             @defer (on immediate) {
-              <div class="scale col-md-12">
+              <div class="scale col-md-12 mb-4">
                 <app-manage-devices />
               </div>
             } @loading (after 100ms) {
@@ -508,7 +508,7 @@
 
           @case (SettingsTabId.CBLImport) {
             @defer (on immediate) {
-              <div class="scale col-md-12">
+              <div class="scale col-md-12 mb-4">
                 <app-cbl-manager />
               </div>
             } @loading (after 100ms) {
@@ -521,7 +521,7 @@
 
           @case (SettingsTabId.ReadingProfiles) {
             @defer (on immediate) {
-              <div class="scale col-md-12">
+              <div class="scale col-md-12 mb-4">
                 <app-manage-reading-profiles />
               </div>
             } @loading (after 100ms) {

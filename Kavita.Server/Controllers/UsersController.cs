@@ -182,6 +182,7 @@ public class UsersController(
         koboPreferences.SyncItemLimit =  preferencesDto.KoboSyncPreferences.SyncItemLimit;
         koboPreferences.ManagedCollection = preferencesDto.KoboSyncPreferences.ManagedCollection;
         koboPreferences.ForwardToKoboStore = preferencesDto.KoboSyncPreferences.ForwardToKoboStore;
+        koboPreferences.CreateOnDeckCollection = preferencesDto.KoboSyncPreferences.CreateOnDeckCollection;
 
         koboPreferences.LibrarySyncEnabled = preferencesDto.KoboSyncPreferences.LibrarySyncEnabled;
         koboPreferences.SyncLibraries = preferencesDto.KoboSyncPreferences.SyncLibraries
@@ -239,6 +240,15 @@ public class UsersController(
     {
         var syncPoints = await unitOfWork.KoboSyncPointRepository.GetSyncPoints(UserId, HttpContext.RequestAborted);
         return syncPoints;
+    }
+
+    /// <summary>
+    /// The collections and reading lists the current user's Kobo sync sends to their devices. Empty without a Kobo
+    /// </summary>
+    [HttpGet("kobo-sync-sources")]
+    public async Task<KoboSyncSourcesDto> GetKoboSyncSources()
+    {
+        return await unitOfWork.KoboSyncPointRepository.GetSyncSourcesAsync(UserId, HttpContext.RequestAborted);
     }
 
     /// <summary>

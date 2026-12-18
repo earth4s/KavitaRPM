@@ -127,7 +127,8 @@ public class ServerController(
     [HttpGet("server-info-slim")]
     public async Task<ActionResult<ServerInfoSlimDto>> GetSlimVersion()
     {
-        return Ok(await statsService.GetServerInfoSlim());
+        var info = await statsService.GetServerInfoSlim();
+        return Ok(info with { KavitaVersion = BuildInfo.DisplayVersion });
     }
 
 
@@ -231,7 +232,7 @@ public class ServerController(
 
 
     /// <summary>
-    /// Pull the Changelog for Kavita from Github and display
+    /// Pull the Changelog for Kavita from GitHub and display
     /// </summary>
     /// <param name="count">How many releases from the latest to return</param>
     /// <returns></returns>
@@ -249,7 +250,6 @@ public class ServerController(
     [HttpGet("jobs")]
     public async Task<ActionResult<IEnumerable<JobDto>>> GetJobs()
     {
-        var ct = HttpContext.RequestAborted;
         var jobDtoTasks = JobStorage.Current.GetConnection().GetRecurringJobs().Select(async dto =>
             new JobDto()
             {
@@ -394,7 +394,6 @@ public class ServerController(
     [HttpGet("is-task-running")]
     public ActionResult<bool> HasRunningOrQueuedTask([FromQuery] string methodName, [FromQuery] string? queue = null)
     {
-        var ct = HttpContext.RequestAborted;
         if (string.IsNullOrEmpty(queue))
         {
             return Ok(TaskScheduler.IsMethodRunningOrEnqueued(methodName));
