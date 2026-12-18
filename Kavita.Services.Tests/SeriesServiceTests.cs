@@ -58,7 +58,8 @@ public class SeriesServiceTests(ITestOutputHelper outputHelper): AbstractDbTest(
         var ds = new DirectoryService(Substitute.For<ILogger<DirectoryService>>(), new FileSystem());
 
         var locService = new LocalizationService(ds, new MockHostingEnvironment(),
-            Substitute.For<IMemoryCache>(), Substitute.For<IUnitOfWork>(), Substitute.For<IUserContext>());
+            Substitute.For<IMemoryCache>(), Substitute.For<IUnitOfWork>(), Substitute.For<IUserContext>(),
+            Substitute.For<ILogger<LocalizationService>>());
 
         return new SeriesService(unitOfWork, Substitute.For<IEventHub>(),
             Substitute.For<ITaskScheduler>(), Substitute.For<ILogger<SeriesService>>(), locService,
@@ -1695,6 +1696,7 @@ public class SeriesServiceTests(ITestOutputHelper outputHelper): AbstractDbTest(
     {
         var (unitOfWork, context, _) = await CreateDatabase();
         var seriesService = Setup(unitOfWork);
+        var user = new AppUserBuilder("majora2007", string.Empty).Build();
         var lib1 = new LibraryBuilder("Test LIb")
             .WithSeries(new SeriesBuilder("Test Series")
                 .WithVolume(new VolumeBuilder(Parser.LooseLeafVolume)
@@ -1707,7 +1709,7 @@ public class SeriesServiceTests(ITestOutputHelper outputHelper): AbstractDbTest(
                 .Build())
             .WithSeries(new SeriesBuilder("Test Series Prequels").Build())
             .WithSeries(new SeriesBuilder("Test Series Sequels").Build())
-            .WithAppUser(new AppUserBuilder("majora2007", string.Empty).Build())
+            .WithAppUser(user)
             .Build();
         context.Library.Add(lib1);
 
@@ -1715,7 +1717,7 @@ public class SeriesServiceTests(ITestOutputHelper outputHelper): AbstractDbTest(
             .WithSeries(new SeriesBuilder("Test Series 2").Build())
             .WithSeries(new SeriesBuilder("Test Series Prequels 2").Build())
             .WithSeries(new SeriesBuilder("Test Series Prequels 3").Build())// TODO: Is this a bug
-            .WithAppUser(new AppUserBuilder("majora2007", string.Empty).Build())
+            .WithAppUser(user)
             .Build();
         context.Library.Add(lib2);
 
@@ -1757,6 +1759,7 @@ public class SeriesServiceTests(ITestOutputHelper outputHelper): AbstractDbTest(
     {
         var (unitOfWork, context, _) = await CreateDatabase();
         var seriesService = Setup(unitOfWork);
+        var user = new AppUserBuilder("majora2007", string.Empty).Build();
         var lib1 = new LibraryBuilder("Test LIb")
             .WithSeries(new SeriesBuilder("Test Series")
                 .WithMetadata(new SeriesMetadata
@@ -1773,14 +1776,14 @@ public class SeriesServiceTests(ITestOutputHelper outputHelper): AbstractDbTest(
                 .Build())
             .WithSeries(new SeriesBuilder("Test Series Prequels").Build())
             .WithSeries(new SeriesBuilder("Test Series Sequels").Build())
-            .WithAppUser(new AppUserBuilder("majora2007", string.Empty).Build())
+            .WithAppUser(user)
             .Build();
         context.Library.Add(lib1);
 
         var lib2 = new LibraryBuilder("Test LIb 2", LibraryType.Book)
             .WithSeries(new SeriesBuilder("Test Series 2").Build())
             .WithSeries(new SeriesBuilder("Test Series Prequels 2").Build())
-            .WithAppUser(new AppUserBuilder("majora2007", string.Empty).Build())
+            .WithAppUser(user)
             .Build();
         context.Library.Add(lib2);
 

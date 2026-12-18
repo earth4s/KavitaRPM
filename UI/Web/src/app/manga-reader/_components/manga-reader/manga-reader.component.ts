@@ -677,10 +677,10 @@ export class MangaReaderComponent implements OnInit, AfterViewInit, OnDestroy {
             this.exitReader();
             break;
           case KeyBindTarget.PageLeft:
-            this.handlePageLeft();
+            this.handlePageLeft(e);
             break;
           case KeyBindTarget.PageRight:
-            this.handlePageRight();
+            this.handlePageRight(e);
             break;
           case KeyBindTarget.PageUp:
             this.handlePageUp(e);
@@ -827,42 +827,45 @@ export class MangaReaderComponent implements OnInit, AfterViewInit, OnDestroy {
   private handlePageUp(e: KeyBindEvent) {
     if (this.isReaderUpDown() && this.checkIfPaginationAllowed(KeyDirection.Up)) {
       this.prevPage();
+      return;
     }
 
-    if (this.isReaderModeWebtoon()) {
-      e.triggered = false;
-    }
-
+    e.triggered = false;
   }
 
-  private handlePageLeft() {
+  private handlePageLeft(e: KeyBindEvent) {
     if (this.isReaderLeftRight() && this.checkIfPaginationAllowed(KeyDirection.Left)) {
       if (this.isReadingDirectionLeftToRight()) {
         this.prevPage();
-        return;
+      } else {
+        this.nextPage();
       }
-      this.nextPage();
+      return;
     }
+
+    e.triggered = false;
   }
 
   private handlePageDown(e: KeyBindEvent) {
     if (this.isReaderUpDown() && this.checkIfPaginationAllowed(KeyDirection.Down)) {
       this.nextPage();
+      return;
     }
 
-    if (this.isReaderModeWebtoon()) {
-      e.triggered = false;
-    }
+    e.triggered = false;
   }
 
-  private handlePageRight() {
+  private handlePageRight(e: KeyBindEvent) {
     if (this.isReaderLeftRight() && this.checkIfPaginationAllowed(KeyDirection.Right)) {
       if (this.isReadingDirectionLeftToRight()) {
-        this.nextPage()
-        return;
+        this.nextPage();
+      } else {
+        this.prevPage();
       }
-      this.prevPage();
+      return;
     }
+
+    e.triggered = false;
   }
 
   @HostListener('window:resize')
@@ -1202,7 +1205,8 @@ export class MangaReaderComponent implements OnInit, AfterViewInit, OnDestroy {
       // Reading forward into an already fully-read next chapter is a re-read: reset to the start so
       // it re-counts on completion (via reading sessions) instead of resuming at the last page.
       // Partially-read next chapters still resume where you left off. See readChapter()'s reread flow.
-      if (direction === 'Next' && page >= this.maxPages()) {
+      // maxPages - 1 is the last page on screen without completion saved, page > 0 keeps an unread 1-page chapter out
+      if (direction === 'Next' && page > 0 && page >= this.maxPages() - 1) {
         page = 0;
         this.isReRead = true;
       } else {
@@ -1633,9 +1637,8 @@ export class MangaReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 
       this.isLoading.set(false);
 
-      // Open a Modal to ask for a review then close out the reader when they haven't rated it
       if (this.bookmarkMode()) {
-        this.router.navigate(['library', this.libraryId, 'series', this.seriesId], {fragment: 'review-tab'});
+        this.toastr.info(translate('manga-reader.no-next-chapter'));
         return;
       }
 
