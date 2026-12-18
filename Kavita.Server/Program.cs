@@ -172,7 +172,7 @@ public class Program
 
     private static void HandleFirstRunConfiguration()
     {
-        var firstRunConfigFilePath = Path.Join(Directory.GetCurrentDirectory(), "config/appsettings-init.json");
+        var firstRunConfigFilePath = Path.Join(Directory.GetCurrentDirectory(), "appsettings-init.json");
         var actualRunConfigFilePath = Path.Join(Directory.GetCurrentDirectory(), "config/appsettings.json");
         if (File.Exists(firstRunConfigFilePath) && !File.Exists(actualRunConfigFilePath))
         {

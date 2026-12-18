@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using Kavita.API.Database;
 using Kavita.Database.Extensions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -22,7 +24,9 @@ public sealed class DatabaseProviderTests
 
         Assert.True(context.Database.IsSqlite());
         Assert.Contains("config/kavita.db", context.Database.GetConnectionString());
-        Assert.DoesNotContain(context.Database.GetMigrations(), id => id.EndsWith("_PostgreSqlBaseline", StringComparison.Ordinal));
+        Assert.Contains("20261206132230_LibraryScanOutcome", context.Database.GetMigrations());
+        Assert.DoesNotContain("20261210170839_PostgreSqlBaseline", context.Database.GetMigrations());
+        Assert.DoesNotContain("20261217200000_KoboSyncAndScanOutcome", context.Database.GetMigrations());
     }
 
     [Fact]
@@ -60,14 +64,24 @@ public sealed class DatabaseProviderTests
     }
 
     [Fact]
-    public void PostgreSqlModelHasOnlyItsOwnBaseline()
+    public void PostgreSqlModelUsesItsOwnMigrationsAndMatchesSnapshot()
     {
         var options = new DbContextOptionsBuilder<PostgreSqlDataContext>();
         PostgreSqlDataContext.ConfigureProvider(options, "Host=localhost;Database=model_only");
         using var context = new PostgreSqlDataContext(options.Options);
 
         Assert.True(context.Database.IsNpgsql());
-        Assert.EndsWith("_PostgreSqlBaseline", Assert.Single(context.Database.GetMigrations()));
+        const string baseline = "20261210170839_PostgreSqlBaseline";
+        const string upgrade = "20261217200000_KoboSyncAndScanOutcome";
+        Assert.Equal(new[] { baseline, upgrade }, context.Database.GetMigrations());
         Assert.False(context.Database.HasPendingModelChanges());
+
+        var migrator = context.GetService<IMigrator>();
+        var sql = migrator.GenerateScript(baseline, upgrade);
+        Assert.Contains("CREATE TABLE \"KoboDeviceProfile\"", sql);
+        Assert.Contains("\"OnDeckIds\" integer[]", sql);
+        Assert.Contains("LastOutcomeAtUtc", sql);
+        Assert.DoesNotContain("CREATE TABLE \"KoboSyncPoints\"", sql);
+        Assert.Contains("DROP TABLE \"KoboDeviceProfile\"", migrator.GenerateScript(upgrade, baseline));
     }
 }
