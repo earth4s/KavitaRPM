@@ -20,7 +20,7 @@ namespace Kavita.Database.Migrations.PostgreSql
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -813,6 +813,74 @@ namespace Kavita.Database.Migrations.PostgreSql
                     b.ToTable("ImageFile");
                 });
 
+            modelBuilder.Entity("Kavita.Models.Entities.Kobo.KoboDeviceProfile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AppUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsGreyscale")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("KoboDeviceId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("KoboModelId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Preset")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ReadingDirectionOverride")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("integer");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "ImageSteps", "Kavita.Models.Entities.Kobo.KoboDeviceProfile.ImageSteps#KoboImageStep", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<bool>("AllowUpscale")
+                                .HasColumnType("boolean");
+
+                            b1.Property<bool>("AutoContrast")
+                                .HasColumnType("boolean");
+
+                            b1.Property<bool>("BlackLevel")
+                                .HasColumnType("boolean");
+
+                            b1.Property<int>("CropMargins")
+                                .HasColumnType("integer");
+
+                            b1.Property<float?>("Gamma")
+                                .HasColumnType("real");
+
+                            b1.Property<int>("Quality")
+                                .HasColumnType("integer");
+
+                            b1.Property<int>("Spreads")
+                                .HasColumnType("integer");
+                        });
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppUserId", "KoboDeviceId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_KoboDeviceProfile_AppUserId_KoboDeviceId");
+
+                    b.ToTable("KoboDeviceProfile");
+                });
             modelBuilder.Entity("Kavita.Models.Entities.Kobo.KoboSyncPoint", b =>
                 {
                     b.Property<int>("Id")
@@ -822,15 +890,26 @@ namespace Kavita.Database.Migrations.PostgreSql
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.PrimitiveCollection<List<int>>("ChapterIds")
+                        .IsRequired()
                         .HasColumnType("integer[]");
 
                     b.Property<int>("ChapterIndex")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ChapterPositions")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("{}");
+
                     b.Property<DateTime>("ChapterSyncTime")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<int?>("ClientDeviceId")
+                        .HasColumnType("integer");
+
                     b.PrimitiveCollection<List<int>>("CollectionsIds")
+                        .IsRequired()
                         .HasColumnType("integer[]");
 
                     b.Property<DateTime>("CollectionsSyncTime")
@@ -840,10 +919,15 @@ namespace Kavita.Database.Migrations.PostgreSql
                         .HasColumnType("integer");
 
                     b.Property<string>("KoboDeviceId")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("KoboStoreSyncToken")
                         .HasColumnType("text");
+
+                    b.PrimitiveCollection<List<int>>("OnDeckIds")
+                        .IsRequired()
+                        .HasColumnType("integer[]");
 
                     b.Property<DateTime>("ProgressSyncTime")
                         .HasColumnType("timestamp without time zone");
@@ -855,6 +939,7 @@ namespace Kavita.Database.Migrations.PostgreSql
                         .HasColumnType("integer");
 
                     b.PrimitiveCollection<List<int>>("ReadingListsIds")
+                        .IsRequired()
                         .HasColumnType("integer[]");
 
                     b.Property<DateTime>("ReadingListsSyncTime")
@@ -864,6 +949,7 @@ namespace Kavita.Database.Migrations.PostgreSql
                         .HasColumnType("integer");
 
                     b.Property<string>("RemovedChapterIds")
+                        .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT")
                         .HasDefaultValue("[]");
@@ -872,6 +958,8 @@ namespace Kavita.Database.Migrations.PostgreSql
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ClientDeviceId");
 
                     b.HasIndex("UserId");
 
@@ -970,7 +1058,7 @@ namespace Kavita.Database.Migrations.PostgreSql
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT")
-                        .HasDefaultValue("{\"Normal\":null,\"Forced\":null}");
+                        .HasDefaultValue("{\"Normal\":null,\"Forced\":null,\"LastOutcome\":null,\"LastOutcomeAtUtc\":null}");
 
                     b.Property<string>("SecondaryColor")
                         .HasColumnType("text");
@@ -2345,6 +2433,9 @@ namespace Kavita.Database.Migrations.PostgreSql
                     b.Property<int>("LibraryId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("Provider")
+                        .HasColumnType("integer");
+
                     b.Property<int>("ScrobbleEventId")
                         .HasColumnType("integer");
 
@@ -3490,7 +3581,7 @@ namespace Kavita.Database.Migrations.PostgreSql
                     b.Property<string>("KoboSyncPreferences")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT")
-                        .HasDefaultValue("{\"SyncItemLimit\":100,\"ForwardToKoboStore\":true,\"LibrarySyncEnabled\":false,\"SyncLibraries\":[],\"ReadingListSyncEnabled\":false,\"SyncReadingLists\":[],\"CollectionSyncEnabled\":false,\"SyncCollections\":[],\"ManagedCollection\":0,\"HasManagedCollection\":false}");
+                        .HasDefaultValue("{\"SyncItemLimit\":100,\"ForwardToKoboStore\":true,\"CreateOnDeckCollection\":true,\"LibrarySyncEnabled\":false,\"SyncLibraries\":[],\"ReadingListSyncEnabled\":false,\"SyncReadingLists\":[],\"CollectionSyncEnabled\":false,\"SyncCollections\":[],\"ManagedCollection\":0,\"HasManagedCollection\":false}");
 
                     b.Property<int>("LayoutMode")
                         .HasColumnType("integer");
@@ -4445,13 +4536,29 @@ namespace Kavita.Database.Migrations.PostgreSql
                     b.Navigation("Series");
                 });
 
+            modelBuilder.Entity("Kavita.Models.Entities.Kobo.KoboDeviceProfile", b =>
+                {
+                    b.HasOne("Kavita.Models.Entities.User.AppUser", "AppUser")
+                        .WithMany("KoboDeviceProfiles")
+                        .HasForeignKey("AppUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AppUser");
+                });
             modelBuilder.Entity("Kavita.Models.Entities.Kobo.KoboSyncPoint", b =>
                 {
+                    b.HasOne("Kavita.Models.Entities.User.ClientDevice", "ClientDevice")
+                        .WithMany()
+                        .HasForeignKey("ClientDeviceId");
+
                     b.HasOne("Kavita.Models.Entities.User.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("ClientDevice");
 
                     b.Navigation("User");
                 });
@@ -5472,6 +5579,8 @@ namespace Kavita.Database.Migrations.PostgreSql
                     b.Navigation("Devices");
 
                     b.Navigation("ExternalSources");
+
+                    b.Navigation("KoboDeviceProfiles");
 
                     b.Navigation("Progresses");
 

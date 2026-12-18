@@ -23,7 +23,7 @@ against PostgreSQL.
    Keep the experiment on a local test network. For a remote database, configure
    certificate-validated TLS (`SSL Mode=VerifyFull` and a trusted CA).
 4. Start Kavita from the isolated working directory. It applies the PostgreSQL
-   baseline and seeds a fresh instance. Register a test account and verify login
+   baseline and subsequent migrations, then seeds a fresh instance. Register a test account and verify login
    again after a restart. Confirm that no `config/kavita.db` is created; the
    separate SQLite-backed `config/cache.db` is still expected.
 5. To test SQLite, use a different working directory and omit the provider setting.
@@ -40,6 +40,14 @@ against PostgreSQL.
 - Search case sensitivity, collation, full library scans, timestamp/query
   semantics, and concurrent use still need broader verification. Do not replace a
   production installation or infer a performance improvement from this prototype.
+
+## Upgrading a prototype database to 0.9.2.0
+
+Back up the isolated test database with PostgreSQL tools before starting the
+updated server. The PostgreSQL migration after the original baseline adds Kobo
+device profiles, sync tracking, the scrobble error provider and scan outcome
+defaults. It fills missing sync lists with empty arrays and preserves existing
+values. Rolling back drops the new columns and profiles.
 
 ## Migration maintenance
 
