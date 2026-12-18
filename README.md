@@ -1,75 +1,59 @@
 # KavitaRPM
 
-KavitaRPM is an unofficial community project dedicated to automating the building and distribution of RPM packages for [Kavita](https://github.com/Kareadita/Kavita), a self-hosted reading server for comics, manga, ebooks, and more.
+Unofficial automated RPM packaging for [Kavita](https://github.com/Kareadita/Kavita), a self-hosted reading server. No container runtime is required to install the RPM.
 
-The goal is to make Kavita easy to install and update natively on RPM-based Linux systems, without requiring Docker or another container runtime. The automated RPM build and publication process is being developed independently of the upstream Kavita project.
+## Install (after signed packages are published)
 
-**RPM repository:** [rpm.321st.dev](https://rpm.321st.dev/)
+Visit [rpm.321st.dev](https://rpm.321st.dev/) for availability, the signing key fingerprint, and the repository files. Intended platforms are supported Fedora and Enterprise Linux releases on x86_64 and aarch64; compatibility is not yet certified.
 
-## Installation on RPM-based Linux
-
-The intended distribution channel is the [321st RPM Repository](https://rpm.321st.dev/), for supported Fedora, Red Hat Enterprise Linux (RHEL), Rocky Linux, AlmaLinux, and other compatible systems. Supported distribution releases and CPU architectures will be listed with the published packages.
-
-> **Availability:** The RPM repository is currently being prepared. No Kavita RPM packages, DNF/YUM repository metadata, or signing keys are published in the repository website's source yet. The following describes the intended installation process once packages are available.
-
-### Option 1: Install a downloadable RPM
-
-1. Open the [package listing](https://rpm.321st.dev/packages/).
-2. Select the Kavita RPM matching your Linux distribution, release, and CPU architecture.
-3. Download the RPM and verify its published signature or checksum.
-4. Open a terminal in the download directory and install the downloaded file:
-
-   ```bash
-   sudo dnf install ./<downloaded-kavita-package>.rpm
-   ```
-
-   Replace `<downloaded-kavita-package>.rpm` with the actual filename. DNF resolves package dependencies from your enabled repositories.
-
-### Option 2: Configure the DNF repository (planned)
-
-Once a signed DNF repository is published:
-
-1. Visit [rpm.321st.dev](https://rpm.321st.dev/) and download the repository configuration (`.repo`) file for your distribution and release.
-2. Review the repository URL and verify the published GPG signing key fingerprint through a trusted source. Keep RPM signature verification enabled.
-3. Copy the downloaded repository configuration to `/etc/yum.repos.d/`. Replace the example filename below with the actual downloaded filename.
-
-   ```bash
-   sudo install -m 0644 ./321st.repo /etc/yum.repos.d/321st.repo
-   sudo dnf makecache --refresh
-   sudo dnf install kavita
-   ```
-
-4. Follow the package-specific service and configuration instructions published with the RPM, then complete Kavita's initial setup in its web interface. See the [official Kavita documentation](https://wiki.kavitareader.com/) for library configuration and user management.
-
-The DNF commands assume the published package is named `kavita`. Repository configuration filenames, package names, signing details, and service instructions will be confirmed when the RPM repository is operational.
-
-### Updating and removing Kavita
-
-Once installed from the configured RPM repository, use DNF to manage the package:
+Download the stable repository configuration:
 
 ```bash
-sudo dnf upgrade --refresh kavita
-sudo dnf remove kavita
+curl --fail --location -o kavita-stable.repo https://rpm.321st.dev/kavita/kavita-stable.repo
+sudo install -m 0644 kavita-stable.repo /etc/yum.repos.d/kavita-stable.repo
+sudo dnf makecache --refresh
+sudo dnf install kavita
+sudo systemctl enable --now kavita.service
 ```
 
-Back up your Kavita configuration and database before upgrades or removal. Review the package's documentation for data retention and migration instructions.
+Verify the GPG fingerprint against the independently published trusted fingerprint before accepting the key. Do not disable package or metadata signature checks.
 
-## Source and branches
+Open http://localhost:5000 (or the server's address on port 5000) and finish setup. Grant the dedicated `kavita` service account access to the library directories you choose; do not grant broad root access. The app files are under `/usr/lib/kavita` and persistent configuration, database and backups under `/var/lib/kavita/config`. Do not share the latter directory with another running Kavita instance.
 
-- `Main`: KavitaRPM packaging and distribution branch.
-- `develop`: Tracks the [upstream Kavita development branch](https://github.com/Kareadita/Kavita/tree/develop).
-- Other branches may contain experimental features and are not necessarily part of the standard RPM distribution.
+To update, back up the configuration/database first, then run:
 
-RPM packaging and publication are maintained separately from upstream. KavitaRPM is not an official Kavita release channel.
+```bash
+sudo systemctl stop kavita
+sudo dnf upgrade --refresh kavita
+sudo systemctl start kavita
+```
 
-## Links
+Remove with `sudo dnf remove kavita`. Persistent data is intentionally retained; back it up before any manual removal.
 
-- [321st RPM Repository](https://rpm.321st.dev/)
-- [Available RPM packages](https://rpm.321st.dev/packages/)
-- [Upstream Kavita project](https://github.com/Kareadita/Kavita)
-- [Official Kavita documentation](https://wiki.kavitareader.com/)
-- [Official Kavita releases](https://github.com/Kareadita/Kavita/releases)
+Nightly is opt-in: download `https://rpm.321st.dev/kavita/kavita-nightly.repo` and enable that repository only when you intend to run experimental builds. Stable and nightly share the package name and data directory; do not downgrade a migrated database.
 
-## License
+## Build and publishing architecture
 
-Kavita is licensed under the [GNU General Public License v3.0](LICENSE). All credit for the underlying application goes to the upstream Kavita developers and contributors.
+- `Main`: default branch; RPM spec, systemd packaging, CI and documentation only.
+- `develop`: upstream development mirror synchronized by fast-forward only.
+- `rpm-builds`: generated DNF metadata, public verification key, repository files and links; no large RPM binaries in Git history.
+- GitHub Releases: immutable versioned RPM downloads referenced by the signed repository metadata.
+- [rpm.321st.dev](https://github.com/earth4s/rpm.321st.dev): distribution website, which deploys the public `rpm-builds` metadata.
+
+The stable job repackages official upstream release archives after SHA-256 verification against release asset digests. The nightly job builds the UI and self-contained .NET application from the exact `develop` commit, runs upstream tests, and packages x86_64/aarch64 binaries. These are unofficial RPMs, not upstream Kavita releases.
+
+The build workflow runs daily (05:17 UTC) and supports manual stable/nightly/both runs. Manual builds default to artifact-only; enable Publish only after signing setup. The publish job signs and verifies both packages, publishes non-overwriting versioned Release assets, generates signed DNF metadata, and fast-forwards only `rpm-builds`. A separate website workflow synchronizes the public metadata. The workflow never pushes to upstream or updates `develop`.
+
+### Maintainer setup (required before publishing)
+
+1. Under Settings → Secrets and variables → Actions, create secret `RPM_GPG_PRIVATE_KEY` with an ASCII-armored, dedicated RPM signing secret key usable non-interactively (without a passphrase). Keep the primary key offline where possible, limit the signing credential to this purpose, and never commit private keys.
+2. Create Actions variable `RPM_GPG_FINGERPRINT` with the full 40-character signing-key primary fingerprint. Verify and publish that fingerprint independently before asking clients to trust the key.
+3. Enable the workflow if Actions is disabled in the fork. Verify that Actions can upload releases and write to the pre-created `rpm-builds` branch without bypassing protected development branches.
+4. Run **Build and publish Kavita RPMs** manually in artifact-only mode. Test installation, start/stop, upgrade, data retention, and uninstall on the intended distributions and architectures before enabling publishing.
+5. Run with Publish enabled after successful validation. The public website is updated on its own scheduled Pages deployment.
+
+Never publish unverified or unsigned packages. A missing key or failing build/signature stops publication; an existing Release isn't overwritten. For a packaging revision increment the stable Release value in the build script (nightly tag policy may also need a revision) before rebuilding a published source version. Key rotation requires an intentional trust transition.
+
+## License and attribution
+
+Kavita is licensed under [GNU GPL v3](LICENSE). This project independently packages upstream Kavita; it is not an official release channel. Each Release links to the corresponding upstream source and packaging commit.

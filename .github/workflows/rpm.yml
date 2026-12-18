@@ -1,0 +1,116 @@
+name: Build and publish Kavita RPMs
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Build channel
+        type: choice
+        options: [stable, nightly, both]
+        default: stable
+      publish:
+        description: Publish signed packages (requires signing key)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kavita-rpm-pipeline
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      channels: ${{ steps.select.outputs.channels }}
+    steps:
+      - id: select
+        env:
+          CHANNEL: ${{ inputs.channel || 'both' }}
+        run: |
+          case "$CHANNEL" in
+            stable|nightly) echo "channels=[\"$CHANNEL\"]" >> "$GITHUB_OUTPUT" ;;
+            both) echo 'channels=["stable","nightly"]' >> "$GITHUB_OUTPUT" ;;
+            *) exit 1 ;;
+          esac
+  build:
+    needs: plan
+    if: github.repository == 'earth4s/KavitaRPM' && github.ref == 'refs/heads/Main'
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(needs.plan.outputs.channels) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        if: matrix.channel == 'nightly'
+        with:
+          repository: earth4s/KavitaRPM
+          ref: develop
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        if: matrix.channel == 'nightly'
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v5
+        if: matrix.channel == 'nightly'
+        with:
+          node-version: '24'
+      - name: Install RPM build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm binutils jq
+      - name: Build and inspect both architecture packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ matrix.channel }}
+        run: bash scripts/build-rpm.sh "$CHANNEL" "$GITHUB_WORKSPACE/out" "$GITHUB_WORKSPACE/upstream"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: rpm-${{ matrix.channel }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: [plan, build]
+    if: always() && needs.plan.result == 'success' && github.repository == 'earth4s/KavitaRPM' && github.ref == 'refs/heads/Main' && (github.event_name == 'schedule' || inputs.publish == true)
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        channel: ${{ fromJSON(needs.plan.outputs.channels) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: rpm-builds
+          path: published
+      - uses: actions/download-artifact@v5
+        with:
+          name: rpm-${{ matrix.channel }}
+          path: incoming
+      - name: Install publishing dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm createrepo-c gnupg
+      - name: Sign RPMs, publish Release assets and update rpm-builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+          RPM_GPG_FINGERPRINT: ${{ vars.RPM_GPG_FINGERPRINT }}
+        run: bash scripts/publish-rpm.sh incoming published

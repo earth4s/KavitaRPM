@@ -1,7 +1,0 @@
-<ng-container *transloco="let t; prefix: 'server-activity'">
-  @for(session of activeSessions(); track session.id) {
-    <app-activity-card [session]="session" />
-  } @empty {
-    <app-empty-state [titleKey]="t('no-data')" />
-  }
-</ng-container>
