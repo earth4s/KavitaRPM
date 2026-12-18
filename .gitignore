@@ -554,3 +554,9 @@ Kavita.Server/config/appsettings.*.json
 
 # Old installs might have this as a default location
 API/config/bookmarks/
+
+.weblate
+
+# Personal deploy scripts
+scripts/deploy-prod.sh
+scripts/deploy-ui-test.sh

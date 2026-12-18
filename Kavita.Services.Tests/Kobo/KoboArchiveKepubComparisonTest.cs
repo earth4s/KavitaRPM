@@ -11,7 +11,6 @@ using Kavita.Models.Images;
 using Kavita.Models.Kobo;
 using Kavita.Services.Helpers;
 using Kavita.Services.Images;
-using Kavita.Services.Images.ImageSteps;
 using Kavita.Services.Kobo;
 using Kavita.Services.Scanner;
 using Microsoft.Extensions.Logging;
@@ -116,24 +115,18 @@ public class KoboArchiveKepubComparisonTest(ITestOutputHelper output)
 
         var localization = Substitute.For<ILocalizationService>();
         localization.TranslateAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<object[]>())
-            .Returns(ci => ci.ArgAt<string>(1) == "toc-pages"
-                ? $"Pages {ci.ArgAt<object[]>(2)[0]}-{ci.ArgAt<object[]>(2)[1]}"
-                : ci.ArgAt<string>(1));
+            .Returns(ci => ci.ArgAt<string>(1) == "toc-page" ? $"Page {ci.ArgAt<object[]>(2)[0]}" : ci.ArgAt<string>(1));
 
-        var naming = await LocalizedNamingContext.CreateAsync(Substitute.For<IEntityNamingService>(), localization, 1, LibraryType.Manga);
         var builder = new EpubBuilderService(unitOfWork, directoryService, new ImagePipeline(Substitute.For<ILogger<ImagePipeline>>()),
             localization, Substitute.For<ILogger<EpubBuilderService>>());
 
-        await builder.BuildEpubAsync(new BuildEpubOptions(name, pages, LibraRender(), Direction, chapter, outputPath), 1, naming);
+        await builder.BuildEpubAsync(new BuildEpubOptions(name, pages, LibraRender(), Direction, chapter, outputPath), 1);
     }
 
-    /// <summary>
-    /// Matches the default profile in <see cref="KoboOptimizationService"/>
-    /// </summary>
     private static ImageRender LibraRender()
     {
-        var device = new KoboDeviceProfile { Width = 1264, Height = 1680, IsGreyscale = true };
-        return new ImageRender(EncodeFormat.JPEG, [new FitToStep(device.Width, device.Height), new GreyscaleStep()], 90);
+        var libra = KoboPresets.All.First(p => p.Preset == KoboDevicePreset.LibraTwo);
+        return KoboOptimizationService.GetRenderer(KoboDeviceProfile.FromPreset(libra, 0, new KoboImageStep()));
     }
 
     private static async Task RunKepubify(string epubPath, string kepubPath)

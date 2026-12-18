@@ -7,11 +7,13 @@ using Kavita.API.Services.ReadingLists;
 using Kavita.API.Services.SignalR;
 using Kavita.API.Store;
 using Kavita.Common.Extensions;
+using Kavita.Common.Helpers;
 using Kavita.Database;
 using Kavita.Database.Tests;
 using Kavita.Models.Builders;
 using Kavita.Models.DTOs;
 using Kavita.Models.DTOs.Filtering.v2;
+using Kavita.Models.DTOs.Filtering.v2.Requests;
 using Kavita.Models.DTOs.Metadata;
 using Kavita.Models.DTOs.Person;
 using Kavita.Models.DTOs.SeriesDetail;
@@ -56,7 +58,8 @@ public class SeriesServiceTests(ITestOutputHelper outputHelper): AbstractDbTest(
         var ds = new DirectoryService(Substitute.For<ILogger<DirectoryService>>(), new FileSystem());
 
         var locService = new LocalizationService(ds, new MockHostingEnvironment(),
-            Substitute.For<IMemoryCache>(), Substitute.For<IUnitOfWork>(), Substitute.For<IUserContext>());
+            Substitute.For<IMemoryCache>(), Substitute.For<IUnitOfWork>(), Substitute.For<IUserContext>(),
+            Substitute.For<ILogger<LocalizationService>>());
 
         return new SeriesService(unitOfWork, Substitute.For<IEventHub>(),
             Substitute.For<ITaskScheduler>(), Substitute.For<ILogger<SeriesService>>(), locService,
@@ -1693,6 +1696,7 @@ public class SeriesServiceTests(ITestOutputHelper outputHelper): AbstractDbTest(
     {
         var (unitOfWork, context, _) = await CreateDatabase();
         var seriesService = Setup(unitOfWork);
+        var user = new AppUserBuilder("majora2007", string.Empty).Build();
         var lib1 = new LibraryBuilder("Test LIb")
             .WithSeries(new SeriesBuilder("Test Series")
                 .WithVolume(new VolumeBuilder(Parser.LooseLeafVolume)
@@ -1705,7 +1709,7 @@ public class SeriesServiceTests(ITestOutputHelper outputHelper): AbstractDbTest(
                 .Build())
             .WithSeries(new SeriesBuilder("Test Series Prequels").Build())
             .WithSeries(new SeriesBuilder("Test Series Sequels").Build())
-            .WithAppUser(new AppUserBuilder("majora2007", string.Empty).Build())
+            .WithAppUser(user)
             .Build();
         context.Library.Add(lib1);
 
@@ -1713,7 +1717,7 @@ public class SeriesServiceTests(ITestOutputHelper outputHelper): AbstractDbTest(
             .WithSeries(new SeriesBuilder("Test Series 2").Build())
             .WithSeries(new SeriesBuilder("Test Series Prequels 2").Build())
             .WithSeries(new SeriesBuilder("Test Series Prequels 3").Build())// TODO: Is this a bug
-            .WithAppUser(new AppUserBuilder("majora2007", string.Empty).Build())
+            .WithAppUser(user)
             .Build();
         context.Library.Add(lib2);
 
@@ -1755,6 +1759,7 @@ public class SeriesServiceTests(ITestOutputHelper outputHelper): AbstractDbTest(
     {
         var (unitOfWork, context, _) = await CreateDatabase();
         var seriesService = Setup(unitOfWork);
+        var user = new AppUserBuilder("majora2007", string.Empty).Build();
         var lib1 = new LibraryBuilder("Test LIb")
             .WithSeries(new SeriesBuilder("Test Series")
                 .WithMetadata(new SeriesMetadata
@@ -1771,14 +1776,14 @@ public class SeriesServiceTests(ITestOutputHelper outputHelper): AbstractDbTest(
                 .Build())
             .WithSeries(new SeriesBuilder("Test Series Prequels").Build())
             .WithSeries(new SeriesBuilder("Test Series Sequels").Build())
-            .WithAppUser(new AppUserBuilder("majora2007", string.Empty).Build())
+            .WithAppUser(user)
             .Build();
         context.Library.Add(lib1);
 
         var lib2 = new LibraryBuilder("Test LIb 2", LibraryType.Book)
             .WithSeries(new SeriesBuilder("Test Series 2").Build())
             .WithSeries(new SeriesBuilder("Test Series Prequels 2").Build())
-            .WithAppUser(new AppUserBuilder("majora2007", string.Empty).Build())
+            .WithAppUser(user)
             .Build();
         context.Library.Add(lib2);
 
@@ -2141,6 +2146,48 @@ public class SeriesServiceTests(ITestOutputHelper outputHelper): AbstractDbTest(
 
         var age = Assert.Single(statements, s => s.Comparison == FilterComparison.LessThanEqual);
         Assert.Equal(nameof(AgeRating.Teen), age.Value);
+    }
+
+    [Theory]
+    [InlineData(FilterCombination.Or)]
+    [InlineData(FilterCombination.And)]
+    public async Task ProfilePrivacyRestrictions_CannotBeBypassedByClientFilterCombination(FilterCombination combination)
+    {
+        var (unitOfWork, context, _) = await CreateDatabase();
+        var seriesService = Setup(unitOfWork);
+        // A: X,Y   B: X
+        var (a, b, libs) = await SeedProfileSharing(context, aLibs: [0, 1], bLibs: [0]);
+        await SetSocialPreferences(context, a, maxAgeRating: AgeRating.Teen);
+
+        // Mature series in a shared library must be hidden by the age cap
+        var libX = await context.Library.Include(l => l.Series).SingleAsync(l => l.Id == libs[0]);
+        libX.Series.Add(new SeriesBuilder("Mature Series")
+            .WithMetadata(new SeriesMetadataBuilder().WithAgeRating(AgeRating.Mature17Plus).Build())
+            .Build());
+        b.AgeRestrictionIncludeUnknowns = true;
+        await context.SaveChangesAsync();
+
+        var filter = new SeriesFilterV2Dto
+        {
+            Combination = combination,
+            Statements =
+            [
+                // Matches every series
+                new SeriesFilterStatementDto
+                {
+                    Field = SeriesFilterField.AgeRating,
+                    Comparison = FilterComparison.NotEqual,
+                    Value = nameof(AgeRating.NotApplicable),
+                },
+            ],
+        };
+
+        var restrictions = await seriesService.GetProfilePrivacyStatements(a.Id, b.Id);
+        var result = await unitOfWork.SeriesRepository.GetSeriesDtoForLibraryIdAsync(a.Id, new UserParams(), filter,
+            restrictions: restrictions);
+
+        var name = Assert.Single(result).Name;
+        Assert.Equal("Series LibX", name);
     }
 
     #endregion

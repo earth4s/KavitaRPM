@@ -311,10 +311,11 @@ export class AccountService {
    */
   register(model: {username: string, password: string, email: string}) {
     return this.httpClient.post<User>(this.baseUrl + 'account/register', model).pipe(
-      map((user: User) => {
-        return user;
-      }),
-      takeUntilDestroyed(this.destroyRef)
+      tap((user: User) => {
+        if (user) {
+          this.setCurrentUser(user);
+        }
+      })
     );
   }
 
@@ -334,10 +335,6 @@ export class AccountService {
   isEmailValid() {
     return this.httpClient.get<string>(this.baseUrl + 'account/is-email-valid', TextResonse)
       .pipe(map(res => res == "true"));
-  }
-
-  confirmMigrationEmail(model: {email: string, token: string}) {
-    return this.httpClient.post<User>(this.baseUrl + 'account/confirm-migration-email', model);
   }
 
   resendConfirmationEmail(userId: number) {
