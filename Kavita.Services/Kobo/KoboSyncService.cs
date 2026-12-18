@@ -155,9 +155,10 @@ public class KoboSyncService(
 
         var alreadySeenChapters = syncPoint.ChapterIds.ToHashSet();
 
-        var eligible = await KoboEligibleChapters(userId, ageRestriction, syncPreferences, syncPoint)
-            .Select(c => new { c.Id, c.LastModifiedUtc })
-            .ToDictionaryAsync(c => c.Id, c => c.LastModifiedUtc, cancellationToken);
+        var eligibleChapters = await KoboEligibleChapters(userId, ageRestriction, syncPreferences, syncPoint)
+            .Select(c => new { c.Id, c.LastModifiedUtc, c.Volume.SeriesId })
+            .ToListAsync(cancellationToken);
+        var eligible = eligibleChapters.ToDictionary(c => c.Id, c => c.LastModifiedUtc);
 
         var changes = new List<KoboSyncItem>();
 
@@ -171,14 +172,14 @@ public class KoboSyncService(
             syncPoint.ChapterPositions.Remove(id);
         });
 
-        var changedIds = eligible
-            .Where(kv => !alreadySeenChapters.Contains(kv.Key) || kv.Value > syncPoint.ChapterSyncTime)
-            .Select(kv => kv.Key)
+        var changedChapters = eligibleChapters
+            .Where(c => !alreadySeenChapters.Contains(c.Id) || c.LastModifiedUtc > syncPoint.ChapterSyncTime)
             .ToList();
-
+        var changedIds = changedChapters.Select(c => c.Id).ToList();
+        var changedSeriesIds = changedChapters.Select(c => c.SeriesId).Distinct().ToList();
 
         // Series re-order needs to update all chapters position
-        var positionChangedIds = await GetPositionChangedChapterIds(syncPoint, changedIds, cancellationToken);
+        var positionChangedIds = await GetPositionChangedChapterIds(syncPoint, changedSeriesIds, eligible, cancellationToken);
 
         var pendingIds = changedIds
             .Union(positionChangedIds)
@@ -227,16 +228,29 @@ public class KoboSyncService(
 
         foreach (var sync in chapters)
         {
-            var entitlement = new KoboBookEntitlementContainerDto
+            if (!metadata.TryGetValue(sync.Chapter.Id, out var bookMetadata))
             {
-                BookEntitlement = new KoboBookEntitlementDto(sync.Chapter),
-                BookMetadata = metadata[sync.Chapter.Id],
-                ReadingState = await BuildKoboReadingStateDto(sync.Chapter, sync.ReadingProgress),
-            };
+                logger.LogWarning("Kobo sync left out chapter {ChapterId}: no book metadata could be built for it", sync.Chapter.Id);
+                continue;
+            }
 
-            changes.Add(sync.Chapter.CreatedUtc > syncPoint.ChapterSyncTime || !alreadySeenChapters.Contains(sync.Chapter.Id)
-                ? new KoboSyncItem { NewEntitlement = entitlement }
-                : new KoboSyncItem { ChangedEntitlement = entitlement });
+            try
+            {
+                var entitlement = new KoboBookEntitlementContainerDto
+                {
+                    BookEntitlement = new KoboBookEntitlementDto(sync.Chapter),
+                    BookMetadata = bookMetadata,
+                    ReadingState = await BuildKoboReadingStateDto(sync.Chapter, sync.ReadingProgress),
+                };
+
+                changes.Add(sync.Chapter.CreatedUtc > syncPoint.ChapterSyncTime || !alreadySeenChapters.Contains(sync.Chapter.Id)
+                    ? new KoboSyncItem { NewEntitlement = entitlement }
+                    : new KoboSyncItem { ChangedEntitlement = entitlement });
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Kobo sync left out chapter {ChapterId}, it could not be built", sync.Chapter.Id);
+            }
         }
 
         var exhausted = pendingIds.Count == idsToFetch.Count;
@@ -251,26 +265,18 @@ public class KoboSyncService(
         return new SyncAccumulationResult(changes, exhausted);
     }
 
-    private async Task<List<int>> GetPositionChangedChapterIds(
-        KoboSyncPoint syncPoint,
-        List<int> changedIds,
-        CancellationToken cancellationToken)
+    private async Task<List<int>> GetPositionChangedChapterIds(KoboSyncPoint syncPoint, List<int> seriesIds,
+        Dictionary<int, DateTime> eligible, CancellationToken cancellationToken)
     {
-        if (changedIds.Count == 0) return [];
-
-        var seriesIds = await unitOfWork.DataContext.Chapter
-            .Where(c => changedIds.Contains(c.Id))
-            .Select(c => c.Volume.SeriesId)
-            .Distinct()
-            .ToListAsync(cancellationToken);
-
         if (seriesIds.Count == 0) return [];
 
         // A reorder may change the position of every chapter in the series, so load all positions
         var positions = await unitOfWork.DataContext.Chapter
             .GetSeriesChapterPositionsAsync(seriesIds, cancellationToken);
 
+        // A reading list or collection can sync only part of a series
         return positions
+            .Where(kv => eligible.ContainsKey(kv.Key))
             .Where(kv => !syncPoint.ChapterPositions.TryGetValue(kv.Key, out var recorded) || recorded != kv.Value)
             .Select(kv => kv.Key)
             .ToList();
@@ -322,10 +328,17 @@ public class KoboSyncService(
         List<KoboSyncItem> changes = [];
         foreach (var sync in progressToSync)
         {
-            changes.Add(new KoboSyncItem { ChangedReadingState = new KoboWrappedReadingStateDto
+            try
             {
-                ReadingState = await BuildKoboReadingStateDto(sync.Chapter,  sync.ReadingProgress),
-            }});
+                changes.Add(new KoboSyncItem { ChangedReadingState = new KoboWrappedReadingStateDto
+                {
+                    ReadingState = await BuildKoboReadingStateDto(sync.Chapter,  sync.ReadingProgress),
+                }});
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Kobo sync left out the reading progress of chapter {ChapterId}, it could not be built", sync.Chapter.Id);
+            }
         }
 
         return new SyncAccumulationResult(changes, progressToSync.Count < limit);
@@ -417,12 +430,13 @@ public class KoboSyncService(
         var seriesIds = collections
             .SelectMany(col => col.Items)
             .Select(s => s.Id)
-            .Distinct();
+            .Distinct()
+            .ToList();
 
         var chapters = await unitOfWork.DataContext.Chapter
             .RestrictAgainstAgeRestriction(ageRestriction)
             .RestrictByLibrary(unitOfWork.DataContext.Library.GetUserLibraries(userId))
-            .Where(c => seriesIds.Contains(c.Volume.SeriesId))
+            .Where(c => EF.Parameter(seriesIds).Contains(c.Volume.SeriesId))
             .GroupBy(c => c.Volume.SeriesId)
             .ToDictionaryAsync(
                 g => g.Key,
@@ -535,6 +549,14 @@ public class KoboSyncService(
         syncPoint.ReadingListsSyncedUntilIndex += readingLists.Count;
         logger.LogTrace("Adding {Count} reading list changes", readingLists.Count);
 
+        var listChapterIds = readingLists.SelectMany(rl => rl.Items).Select(item => item.ChapterId).Distinct().ToList();
+        var visibleChapterIds = (await unitOfWork.DataContext.Chapter
+            .RestrictAgainstAgeRestriction(ageRestriction)
+            .RestrictByLibrary(unitOfWork.DataContext.Library.GetUserLibraries(userId))
+            .Where(c => EF.Parameter(listChapterIds).Contains(c.Id))
+            .Select(c => c.Id)
+            .ToListAsync(cancellationToken)).ToHashSet();
+
         foreach (var readingList in readingLists)
         {
             var tag = new KoboWrappedTagDto
@@ -545,7 +567,7 @@ public class KoboSyncService(
                     Created = readingList.CreatedUtc,
                     LastModified = readingList.LastModifiedUtc,
                     Name = readingList.Title,
-                    Items = readingList.Items.Select(item => new KoboTagItemDto
+                    Items = readingList.Items.Where(item => visibleChapterIds.Contains(item.ChapterId)).Select(item => new KoboTagItemDto
                     {
                         RevisionId = item.ChapterId.ToString(),
                     }).ToList(),
@@ -601,7 +623,7 @@ public class KoboSyncService(
 
        var chapters = (seriesIds.Count > 0
             ? await KoboEligibleChapters(userId, ageRestriction, syncPreferences, syncPoint)
-                .Where(c => seriesIds.Contains(c.Volume.SeriesId))
+                .Where(c => EF.Parameter(seriesIds).Contains(c.Volume.SeriesId))
                 .ApplyDefaultChapterOrdering()
                 .LeftJoin(unitOfWork.DataContext.AppUserProgresses
                         .Where(p => p.AppUserId == userId),
@@ -664,14 +686,15 @@ public class KoboSyncService(
         return new SyncAccumulationResult(changes, true);
     }
 
-    private IQueryable<Chapter> KoboEligibleChapters(int userId,
-        AgeRestriction ageRestriction, AppUserKoboSyncPreferences syncPreferences, KoboSyncPoint syncPoint)
+    private IQueryable<Chapter> KoboEligibleChapters(int userId, AgeRestriction ageRestriction, AppUserKoboSyncPreferences syncPreferences, KoboSyncPoint syncPoint)
     {
+        var removedChapterIds = syncPoint.RemovedChapterIds.Select(rc => rc.ChapterId).ToList();
+
         return unitOfWork.DataContext.Chapter
             .RestrictByLibrary(unitOfWork.DataContext.Library.GetUserLibraries(userId))
             .RestrictAgainstAgeRestriction(ageRestriction)
             .FilterByKoboSyncSettings(syncPreferences, userId)
-            .Where(c => !syncPoint.RemovedChapterIds.Select(rc => rc.ChapterId).Contains(c.Id))
+            .Where(c => !EF.Parameter(removedChapterIds).Contains(c.Id))
             .Includes(ChapterIncludes.Files);
     }
 
@@ -772,24 +795,37 @@ public class KoboSyncService(
         {
             if (!naming.TryGetValue(book.Id, out var chapter)) continue;
 
-            book.Title = chapter.StandaloneTitle;
-
-            // Null out series for single books
-            if (book.LibraryType is LibraryType.Book or LibraryType.LightNovel
-                && seriesChapterCounts.TryGetValue(chapter.SeriesId, out var seriesChapterCount)
-                && seriesChapterCount == 1
-                && chapter.Chapter.IsSpecial)
+            try
             {
-                book.Series = null;
-                continue;
+                ApplyTitleAndSeriesOrdering(book, chapter, seriesChapterCounts, chapterPositions);
             }
-
-            if (book.Series is null || !chapterPositions.TryGetValue(book.Id, out var position)) continue;
-
-            var chapterTitle = chapter.Naming.BuildChapterTitle(chapter.Volume, chapter.Chapter);
-            book.Series.Number = string.IsNullOrEmpty(chapterTitle) ? chapter.Naming.FormatChapterTitle(chapter.Chapter) : chapterTitle;
-            book.Series.NumberFloat = position;
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Kobo book {ChapterId} keeps its stored title, its display name could not be built", book.Id);
+            }
         }
+    }
+
+    private static void ApplyTitleAndSeriesOrdering(KoboBookMetadataDto book, ChapterNaming chapter,
+        Dictionary<int, int> seriesChapterCounts, Dictionary<int, int> chapterPositions)
+    {
+        book.Title = chapter.StandaloneTitle;
+
+        // Null out series for single books
+        if (book.LibraryType is LibraryType.Book or LibraryType.LightNovel
+            && seriesChapterCounts.TryGetValue(chapter.SeriesId, out var seriesChapterCount)
+            && seriesChapterCount == 1
+            && chapter.Chapter.IsSpecial)
+        {
+            book.Series = null;
+            return;
+        }
+
+        if (book.Series is null || !chapterPositions.TryGetValue(book.Id, out var position)) return;
+
+        var chapterTitle = chapter.Naming.BuildShortChapterTitle(chapter.Volume, chapter.Chapter);
+        book.Series.Number = string.IsNullOrEmpty(chapterTitle) ? chapter.Naming.FormatChapterTitle(chapter.Chapter) : chapterTitle;
+        book.Series.NumberFloat = position;
     }
 
     /// <summary>
@@ -1471,13 +1507,16 @@ public class KoboSyncService(
         }
 
 
-        var currentProgress = (float) Math.Ceiling((progress.PagesRead / (float)chapter.Pages) * 100);
+        // A zero page chapter would give NaN, which System.Text.Json refuses to write
+        var currentProgress = chapter.Pages > 0
+            ? Math.Min(100f, (float) Math.Ceiling((progress.PagesRead / (float)chapter.Pages) * 100))
+            : 0f;
         KoboReadStatus readStatus;
         if (progress.PagesRead == 0)
         {
             readStatus = KoboReadStatus.ReadyToRead;
         }
-        else if (progress.PagesRead == chapter.Pages)
+        else if (progress.PagesRead >= chapter.Pages)
         {
             readStatus = KoboReadStatus.Finished;
         }
