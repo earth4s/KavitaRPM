@@ -67,7 +67,11 @@ Use the **environment** settings for all four values. Remove any old repository-
 | Variable | `RPM_GPG_FINGERPRINT` | 40 hexadecimal characters of the offline primary fingerprint |
 | Variable | `RPM_GPG_SUBKEY_FINGERPRINT` | 40 hexadecimal characters of the signing subkey fingerprint |
 
-Verify the primary fingerprint through an independent channel before trusting the key. Test the artifact-only build and installation on the target systems. For first publication run **Build and publish Kavita RPMs** on `Main` with **Publish** enabled and leave `previous_signer` empty. Before setup, scheduled builds remain artifact-only. Incomplete or invalid credentials block publication. The website synchronizes hourly. Check the [public key directory](https://rpm.321st.dev/kavita/keys/) and compare both fingerprints.
+Verify the primary fingerprint through an independent channel before trusting the key. Test the artifact-only build and installation on the target systems.
+
+To test the configured key, run **Build and publish Kavita RPMs** on `Main`, choose the desired channel, select **Test signing** and leave **Publish** unchecked. The read-only signing job signs fresh RPMs and DNF metadata for both architectures, verifies each signature and discards the signed copies. Only the original unsigned build artifacts remain. A test for both channels requires both builds to succeed. Selecting both signing options fails before the build.
+
+For first publication run the workflow with **Publish** enabled, **Test signing** unchecked and `previous_signer` empty. Before setup, scheduled builds remain artifact-only. Once signing is configured, scheduled runs can publish any successfully built channel even if the other build failed. Incomplete or invalid credentials block publication. The website synchronizes hourly. Check the [public key directory](https://rpm.321st.dev/kavita/keys/) and compare both fingerprints.
 
 ### Rotate a signing key
 

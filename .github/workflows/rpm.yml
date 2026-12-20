@@ -10,6 +10,10 @@ on:
         type: choice
         options: [stable, nightly, both]
         default: stable
+      test_signing:
+        description: Test signing and verification without publishing
+        type: boolean
+        default: false
       publish:
         description: Publish signed packages (requires signing key)
         type: boolean
@@ -32,6 +36,11 @@ jobs:
     outputs:
       channels: ${{ steps.select.outputs.channels }}
     steps:
+      - name: Reject conflicting signing options
+        if: inputs.test_signing && inputs.publish
+        run: |
+          echo "::error::Select either Test signing or Publish."
+          exit 1
       - id: select
         env:
           CHANNEL: ${{ inputs.channel || 'both' }}
@@ -84,13 +93,50 @@ jobs:
           path: out/
           if-no-files-found: error
           retention-days: 7
+  test-signing:
+    needs: build
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.test_signing && !inputs.publish &&
+      github.repository == 'earth4s/KavitaRPM' && github.ref == 'refs/heads/Main'
+    environment: rpm-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: rpm-builds
+          path: published
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: rpm-*
+          path: incoming
+          merge-multiple: false
+      - name: Install signing dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm createrepo-c gnupg
+      - name: Sign and verify fresh packages and DNF metadata locally
+        env:
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+          RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
+          RPM_GPG_SUBKEY_FINGERPRINT: ${{ vars.RPM_GPG_SUBKEY_FINGERPRINT }}
+          RPM_GPG_FINGERPRINT: ${{ vars.RPM_GPG_FINGERPRINT }}
+          REQUESTED_CHANNEL: ${{ inputs.channel }}
+          PREVIOUS_SIGNER: ${{ inputs.previous_signer }}
+        run: bash scripts/publish-rpm.sh incoming published --test-signing
   publish:
     needs: [plan, build]
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
       github.repository == 'earth4s/KavitaRPM' &&
       github.ref_type == 'branch' && github.ref == 'refs/heads/Main' &&
-      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish == true))
+      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish == true && !inputs.test_signing))
     environment: rpm-signing
     runs-on: ubuntu-24.04
     timeout-minutes: 30

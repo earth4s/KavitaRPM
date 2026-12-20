@@ -18,6 +18,25 @@ scripts=$(cd "$(dirname "$0")" && pwd)
 source "$scripts/signing.sh"
 incoming=$(realpath "${1:?build artifacts directory}")
 repo=$(realpath "${2:?rpm-builds checkout}")
+test_only=false
+if (( $# > 2 )); then
+  [[ $# == 3 && $3 == --test-signing ]] || die "Invalid signing option"
+  test_only=true
+fi
+work=$(mktemp -d)
+export GNUPGHOME="$work/gnupg"
+trap 'gpgconf --kill all || :; rm -rf "$work"' EXIT
+
+# download-artifact v5 extracts a single match directly into the destination.
+# Normalize it without moving the original files or trusting an arbitrary path.
+if [[ -f $incoming/channel ]]; then
+  [[ ! -e $incoming/rpm-stable && ! -e $incoming/rpm-nightly ]] || die "Mixed artifact layouts"
+  single=$(<"$incoming/channel")
+  [[ $single == stable || $single == nightly ]] || die "Invalid artifact channel"
+  mkdir "$work/incoming"
+  ln -s "$incoming" "$work/incoming/rpm-$single"
+  incoming="$work/incoming"
+fi
 [[ -d $incoming/rpm-stable || -d $incoming/rpm-nightly ]] || die "No completed build artifacts"
 case "${REQUESTED_CHANNEL:?}" in
   stable) [[ ! -e $incoming/rpm-nightly ]] || die "Unexpected nightly artifact" ;;
@@ -25,14 +44,22 @@ case "${REQUESTED_CHANNEL:?}" in
   both) ;;
   *) die "Invalid channel" ;;
 esac
-if [[ $GITHUB_EVENT_NAME == schedule && -z $primary$signer$secret$passphrase &&
+if $test_only; then
+  unset GH_TOKEN GITHUB_TOKEN
+  if [[ $REQUESTED_CHANNEL == both ]]; then
+    [[ -d $incoming/rpm-stable && -d $incoming/rpm-nightly ]] || die "Signing test requires both requested builds"
+  fi
+  # Preserve rotation checks while keeping the published checkout untouched.
+  mkdir "$work/preview"
+  for entry in keys stable nightly; do
+    if [[ -e $repo/$entry ]]; then cp -a "$repo/$entry" "$work/preview/"; fi
+  done
+  repo="$work/preview"
+elif [[ $GITHUB_EVENT_NAME == schedule && -z $primary$signer$secret$passphrase &&
       ! -e $repo/keys && ! -e $repo/stable && ! -e $repo/nightly ]]; then
   echo "::notice::Builds are available as artifacts. Configure rpm-signing to start publishing."
   exit 0
 fi
-work=$(mktemp -d)
-export GNUPGHOME="$work/gnupg"
-trap 'gpgconf --kill all || :; rm -rf "$work"' EXIT
 prepare_signer "$repo/keys"
 
 prepare_channel() {
@@ -46,7 +73,7 @@ prepare_channel() {
   # Keyed tags permit a new signature over the same version without replacing assets.
   tag="$tag-key-$signer"
   mkdir -p "$dir/rpms"
-  if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+  if ! $test_only && gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
     gh release download "$tag" -R "$GITHUB_REPOSITORY" -p '*.rpm' -D "$dir/rpms"
   else
     cp "$input"/*.rpm "$dir/rpms/"
@@ -81,6 +108,7 @@ assert entry is not None and entry.attrib.get('href') == sys.argv[3]
 assert entry.attrib.get('{http://www.w3.org/XML/1998/namespace}base') == sys.argv[2]
 PYMETA
     sign_metadata "$dir/$arch/repodata/repomd.xml"
+    echo "Verified $channel $arch RPM and repomd.xml signatures"
     mkdir -p "$repo/$channel/$arch"
     rm -rf "$repo/$channel/$arch/repodata"
     cp -a "$dir/$arch/repodata" "$repo/$channel/$arch/"
@@ -99,7 +127,7 @@ repo_gpgcheck=1
 gpgkey=https://rpm.321st.dev/kavita/keys/RPM-GPG-KEY-321st
 sslverify=1
 REPO
-  git -C "$repo" add -- keys "$channel" "kavita-$channel.repo"
+  if ! $test_only; then git -C "$repo" add -- keys "$channel" "kavita-$channel.repo"; fi
 }
 
 # Verify every package and repository signature before creating any public Release.
@@ -112,6 +140,10 @@ for channel in stable nightly; do
 done
 gpgconf --kill all
 rm -rf "$GNUPGHOME"
+if $test_only; then
+  echo "Signing test passed for ${channels[*]}. No release or repository update."
+  exit 0
+fi
 for channel in "${channels[@]}"; do
   [[ -f $work/$channel/new-release ]] || continue
   tag=$(<"$repo/$channel/latest-release")

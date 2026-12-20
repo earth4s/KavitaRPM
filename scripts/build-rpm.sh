@@ -44,7 +44,7 @@ printf '%s\n' "$channel" > "$out/channel"
 for arch in x86_64 aarch64; do
   case "$arch" in
     x86_64) rid=linux-x64; kepub=kepubify-linux-64bit; kepub_hash=cb77fe364f780feea8de4586600f7160c7516586c21d9a80b1504c6630389069 ;;
-    aarch64) rid=linux-arm64; kepub=kepubify-linux-arm64; kepub_hash=6d6b44725f3161f3fa9f364c3c7cabd810a67e90420e18c84fe9f366c80d26a5 ;;
+    aarch64) rid=linux-arm64; kepub=kepubify-linux-arm64; kepub_hash=6d6b44725f3161f3fa9f364c3c7cabd810a67e90420e18c84fe9f366c80d6782 ;;
   esac
   top="$work/$arch"
   mkdir -p "$top"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS,payload}

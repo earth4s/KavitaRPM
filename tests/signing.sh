@@ -21,6 +21,7 @@ cat > bin/gh <<'GH'
 #!/usr/bin/env bash
 set -eu
 [[ $1 == release ]]
+touch "$RELEASES/gh-called"
 case "$2" in
   view) test -d "$RELEASES/$3" ;;
   create) mkdir "$RELEASES/$3"; cp "$4" "$5" "$RELEASES/$3/" ;;
@@ -91,7 +92,17 @@ RPM_GPG_FINGERPRINT="$GITHUB_SHA" reject "wrong primary"
 RPM_GPG_SUBKEY_FINGERPRINT="$GITHUB_SHA" reject "wrong subkey"
 RPM_GPG_PRIVATE_KEY=$(offline --armor --export-secret-keys "$RPM_GPG_FINGERPRINT") reject "private primary"
 [[ -z $(ls -A releases) ]]
-publish
+# One artifact is extracted flat by download-artifact, even for a two-channel
+# schedule where only one build succeeded. Verify the test leaves no state.
+before=$(git -C published rev-parse HEAD)
+REQUESTED_CHANNEL=stable bash "$root/scripts/publish-rpm.sh" incoming/rpm-stable published --test-signing
+[[ -z $(ls -A releases) && -z $(git -C published status --porcelain) ]]
+[[ $(git -C published rev-parse HEAD) == "$before" ]]
+if bash "$root/scripts/publish-rpm.sh" incoming/rpm-stable published --test-signing; then
+  echo "Accepted an incomplete two-channel signing test"
+  exit 1
+fi
+GITHUB_EVENT_NAME=schedule bash "$root/scripts/publish-rpm.sh" incoming/rpm-stable published
 keys=published/keys
 cert=$keys/RPM-GPG-KEY-321st
 cp "$cert" first.asc
@@ -111,6 +122,9 @@ cp -a incoming/rpm-stable incoming/rpm-nightly
 echo nightly > incoming/rpm-nightly/channel
 echo rpm-nightly-fixture > incoming/rpm-nightly/release-tag
 REQUESTED_CHANNEL=stable reject "unexpected artifact"
+rm -f releases/gh-called
+bash "$root/scripts/publish-rpm.sh" incoming published --test-signing
+[[ ! -e releases/gh-called && -z $(git -C published status --porcelain) ]]
 publish
 mv incoming/rpm-nightly saved-nightly
 new_primary "Second fixture"
