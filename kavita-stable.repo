@@ -1,0 +1,8 @@
+[kavita-stable]
+name=321st Kavita stable
+baseurl=https://rpm.321st.dev/kavita/stable/$basearch/
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://rpm.321st.dev/kavita/keys/RPM-GPG-KEY-321st
+sslverify=1
