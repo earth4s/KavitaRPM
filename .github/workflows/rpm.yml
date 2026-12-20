@@ -5,11 +5,6 @@ on:
     - cron: '17 5 * * *'
   workflow_dispatch:
     inputs:
-      channel:
-        description: Build channel
-        type: choice
-        options: [stable, nightly, both]
-        default: stable
       test_signing:
         description: Test signing and verification without publishing
         type: boolean
@@ -33,51 +28,21 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-latest
-    outputs:
-      channels: ${{ steps.select.outputs.channels }}
     steps:
       - name: Reject conflicting signing options
         if: inputs.test_signing && inputs.publish
         run: |
           echo "::error::Select either Test signing or Publish."
           exit 1
-      - id: select
-        env:
-          CHANNEL: ${{ inputs.channel || 'both' }}
-        run: |
-          case "$CHANNEL" in
-            stable|nightly) echo "channels=[\"$CHANNEL\"]" >> "$GITHUB_OUTPUT" ;;
-            both) echo 'channels=["stable","nightly"]' >> "$GITHUB_OUTPUT" ;;
-            *) exit 1 ;;
-          esac
   build:
     needs: plan
     if: github.repository == 'earth4s/KavitaRPM' && github.ref == 'refs/heads/Main'
-    strategy:
-      fail-fast: false
-      matrix:
-        channel: ${{ fromJSON(needs.plan.outputs.channels) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/checkout@v5
-        if: matrix.channel == 'nightly'
-        with:
-          repository: earth4s/KavitaRPM
-          ref: develop
-          path: upstream
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v5
-        if: matrix.channel == 'nightly'
-        with:
-          dotnet-version: '10.0.x'
-      - uses: actions/setup-node@v5
-        if: matrix.channel == 'nightly'
-        with:
-          node-version: '24'
       - name: Install RPM build dependencies
         run: |
           sudo apt-get update
@@ -85,11 +50,10 @@ jobs:
       - name: Build and inspect both architecture packages
         env:
           GH_TOKEN: ${{ github.token }}
-          CHANNEL: ${{ matrix.channel }}
-        run: bash scripts/build-rpm.sh "$CHANNEL" "$GITHUB_WORKSPACE/out" "$GITHUB_WORKSPACE/upstream"
+        run: bash scripts/build-rpm.sh stable "$GITHUB_WORKSPACE/out"
       - uses: actions/upload-artifact@v5
         with:
-          name: rpm-${{ matrix.channel }}
+          name: rpm-stable
           path: out/
           if-no-files-found: error
           retention-days: 7
@@ -114,9 +78,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v5
         with:
-          pattern: rpm-*
+          name: rpm-stable
           path: incoming
-          merge-multiple: false
       - name: Install signing dependencies
         run: |
           sudo apt-get update
@@ -127,13 +90,13 @@ jobs:
           RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
           RPM_GPG_SUBKEY_FINGERPRINT: ${{ vars.RPM_GPG_SUBKEY_FINGERPRINT }}
           RPM_GPG_FINGERPRINT: ${{ vars.RPM_GPG_FINGERPRINT }}
-          REQUESTED_CHANNEL: ${{ inputs.channel }}
+          REQUESTED_CHANNEL: stable
           PREVIOUS_SIGNER: ${{ inputs.previous_signer }}
         run: bash scripts/publish-rpm.sh incoming published --test-signing
   publish:
     needs: [plan, build]
     if: >-
-      !cancelled() && needs.plan.result == 'success' &&
+      needs.plan.result == 'success' && needs.build.result == 'success' &&
       github.repository == 'earth4s/KavitaRPM' &&
       github.ref_type == 'branch' && github.ref == 'refs/heads/Main' &&
       (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish == true && !inputs.test_signing))
@@ -152,9 +115,8 @@ jobs:
           path: published
       - uses: actions/download-artifact@v5
         with:
-          pattern: rpm-*
+          name: rpm-stable
           path: incoming
-          merge-multiple: false
       - name: Install publishing dependencies
         run: |
           sudo apt-get update
@@ -165,7 +127,7 @@ jobs:
           RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
           RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
           RPM_GPG_SUBKEY_FINGERPRINT: ${{ vars.RPM_GPG_SUBKEY_FINGERPRINT }}
-          REQUESTED_CHANNEL: ${{ inputs.channel || 'both' }}
+          REQUESTED_CHANNEL: stable
           PREVIOUS_SIGNER: ${{ inputs.previous_signer }}
           RPM_GPG_FINGERPRINT: ${{ vars.RPM_GPG_FINGERPRINT }}
         run: bash scripts/publish-rpm.sh incoming published

@@ -29,10 +29,9 @@ prepare_signer() {
       # Keep the public parts of earlier subkeys for clients checking old packages.
       gpg --batch --import "$cert"
     else
-      for channel in stable nightly; do
-        [[ ! -f $repo/$channel/latest-release || -d $incoming/rpm-$channel ]] ||
-          die "Primary rotation must republish every live channel together"
-      done
+      # Stable is the only live channel. Keep legacy Nightly metadata untouched.
+      [[ ! -f $repo/stable/latest-release || -d $incoming/rpm-stable ]] ||
+        die "Primary rotation requires the live Stable build"
     fi
   elif [[ -e $keys/FINGERPRINT || -e $keys/SIGNING-FINGERPRINT || -e $repo/stable/latest-release || -e $repo/nightly/latest-release ]]; then
     die "Published key is missing"

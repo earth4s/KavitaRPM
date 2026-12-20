@@ -7,6 +7,7 @@ die() { echo "Publication stopped. $*" >&2; exit 1; }
 [[ ${GITHUB_REPOSITORY:-} == earth4s/KavitaRPM && ${GITHUB_REF:-} == refs/heads/Main ]] ||
   die "Signing is restricted to earth4s/KavitaRPM Main"
 [[ ${GITHUB_SHA:-} =~ ^[0-9a-f]{40}$ ]]
+[[ ${REQUESTED_CHANNEL:-} == stable ]] || die "Public publication accepts only Stable"
 # Do not pass the Actions secrets through to git, gh, rpm or other child processes.
 secret=${RPM_GPG_PRIVATE_KEY:-}
 passphrase=${RPM_GPG_PASSPHRASE:-}
@@ -27,31 +28,23 @@ work=$(mktemp -d)
 export GNUPGHOME="$work/gnupg"
 trap 'gpgconf --kill all || :; rm -rf "$work"' EXIT
 
-# download-artifact v5 extracts a single match directly into the destination.
-# Normalize it without moving the original files or trusting an arbitrary path.
+# Accept the named artifact's flat layout or the original nested layout.
+# Reject Nightly or conflicting layouts before any signing or publication.
+[[ ! -e $incoming/rpm-nightly && ! -L $incoming/rpm-nightly ]] || die "Unexpected Nightly artifact"
 if [[ -f $incoming/channel ]]; then
-  [[ ! -e $incoming/rpm-stable && ! -e $incoming/rpm-nightly ]] || die "Mixed artifact layouts"
-  single=$(<"$incoming/channel")
-  [[ $single == stable || $single == nightly ]] || die "Invalid artifact channel"
+  [[ ! -e $incoming/rpm-stable && ! -L $incoming/rpm-stable ]] || die "Mixed artifact layouts"
+  [[ $(<"$incoming/channel") == stable ]] || die "Expected a Stable artifact"
   mkdir "$work/incoming"
-  ln -s "$incoming" "$work/incoming/rpm-$single"
+  ln -s "$incoming" "$work/incoming/rpm-stable"
   incoming="$work/incoming"
 fi
-[[ -d $incoming/rpm-stable || -d $incoming/rpm-nightly ]] || die "No completed build artifacts"
-case "${REQUESTED_CHANNEL:?}" in
-  stable) [[ ! -e $incoming/rpm-nightly ]] || die "Unexpected nightly artifact" ;;
-  nightly) [[ ! -e $incoming/rpm-stable ]] || die "Unexpected stable artifact" ;;
-  both) ;;
-  *) die "Invalid channel" ;;
-esac
+[[ -f $incoming/rpm-stable/channel && $(<"$incoming/rpm-stable/channel") == stable ]] ||
+  die "No completed Stable build artifact"
 if $test_only; then
   unset GH_TOKEN GITHUB_TOKEN
-  if [[ $REQUESTED_CHANNEL == both ]]; then
-    [[ -d $incoming/rpm-stable && -d $incoming/rpm-nightly ]] || die "Signing test requires both requested builds"
-  fi
   # Preserve rotation checks while keeping the published checkout untouched.
   mkdir "$work/preview"
-  for entry in keys stable nightly; do
+  for entry in keys stable; do
     if [[ -e $repo/$entry ]]; then cp -a "$repo/$entry" "$work/preview/"; fi
   done
   repo="$work/preview"
@@ -115,13 +108,11 @@ PYMETA
   done
   printf '%s\n' "$tag" > "$repo/$channel/latest-release"
   printf '%s\n' "$source_url" > "$repo/$channel/source-url"
-  local enabled=0
-  [[ "$channel" == stable ]] && enabled=1
   cat > "$repo/kavita-$channel.repo" <<REPO
 [kavita-$channel]
 name=321st Kavita $channel
 baseurl=https://rpm.321st.dev/kavita/$channel/\$basearch/
-enabled=$enabled
+enabled=1
 gpgcheck=1
 repo_gpgcheck=1
 gpgkey=https://rpm.321st.dev/kavita/keys/RPM-GPG-KEY-321st
@@ -130,30 +121,21 @@ REPO
   if ! $test_only; then git -C "$repo" add -- keys "$channel" "kavita-$channel.repo"; fi
 }
 
-# Verify every package and repository signature before creating any public Release.
-channels=()
-for channel in stable nightly; do
-  if [[ -d $incoming/rpm-$channel ]]; then
-    prepare_channel "$channel"
-    channels+=("$channel")
-  fi
-done
+# Verify both packages and repository signatures before creating a public Release.
+prepare_channel stable
 gpgconf --kill all
 rm -rf "$GNUPGHOME"
 if $test_only; then
-  echo "Signing test passed for ${channels[*]}. No release or repository update."
+  echo "Signing test passed for stable. No release or repository update."
   exit 0
 fi
-for channel in "${channels[@]}"; do
-  [[ -f $work/$channel/new-release ]] || continue
-  tag=$(<"$repo/$channel/latest-release")
-  source_url=$(<"$repo/$channel/source-url")
-  flags=(--latest=false)
-  if [[ "$channel" == nightly ]]; then flags+=(--prerelease); fi
-  gh release create "$tag" "$work/$channel/rpms/"*.rpm -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" "${flags[@]}" \
+if [[ -f $work/stable/new-release ]]; then
+  tag=$(<"$repo/stable/latest-release")
+  source_url=$(<"$repo/stable/source-url")
+  gh release create "$tag" "$work/stable/rpms/"*.rpm -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
     --title "Kavita RPM $tag" --notes "Unofficial signed RPMs. Signing subkey $signer under $primary. Upstream source $source_url . Packaging source https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA ."
-done
+fi
 if ! git -C "$repo" diff --cached --quiet; then
-  git -C "$repo" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish ${channels[*]} RPM metadata signed by $signer"
+  git -C "$repo" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish stable RPM metadata signed by $signer"
   git -C "$repo" push origin HEAD:rpm-builds
 fi

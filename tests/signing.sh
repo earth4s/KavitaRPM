@@ -11,7 +11,7 @@ mkdir -m 700 offline bin releases
 export PATH="$tmp/bin:$PATH" RELEASES="$tmp/releases"
 unset GH_TOKEN GITHUB_TOKEN
 export GITHUB_REPOSITORY=earth4s/KavitaRPM GITHUB_REF=refs/heads/Main GITHUB_EVENT_NAME=workflow_dispatch
-export REQUESTED_CHANNEL=both
+export REQUESTED_CHANNEL=stable
 export GITHUB_SHA=1111111111111111111111111111111111111111
 git init -q --bare remote
 git init -q -b rpm-builds published
@@ -92,16 +92,15 @@ RPM_GPG_FINGERPRINT="$GITHUB_SHA" reject "wrong primary"
 RPM_GPG_SUBKEY_FINGERPRINT="$GITHUB_SHA" reject "wrong subkey"
 RPM_GPG_PRIVATE_KEY=$(offline --armor --export-secret-keys "$RPM_GPG_FINGERPRINT") reject "private primary"
 [[ -z $(ls -A releases) ]]
-# One artifact is extracted flat by download-artifact, even for a two-channel
-# schedule where only one build succeeded. Verify the test leaves no state.
+# Downloading the named artifact extracts it flat. Verify the signing test leaves no state.
 before=$(git -C published rev-parse HEAD)
 REQUESTED_CHANNEL=stable bash "$root/scripts/publish-rpm.sh" incoming/rpm-stable published --test-signing
 [[ -z $(ls -A releases) && -z $(git -C published status --porcelain) ]]
 [[ $(git -C published rev-parse HEAD) == "$before" ]]
-if bash "$root/scripts/publish-rpm.sh" incoming/rpm-stable published --test-signing; then
-  echo "Accepted an incomplete two-channel signing test"
-  exit 1
-fi
+REQUESTED_CHANNEL=both reject "old both-channels request"
+grep -q 'Public publication accepts only Stable' reject.log
+REQUESTED_CHANNEL=nightly reject "old Nightly request"
+grep -q 'Public publication accepts only Stable' reject.log
 GITHUB_EVENT_NAME=schedule bash "$root/scripts/publish-rpm.sh" incoming/rpm-stable published
 keys=published/keys
 cert=$keys/RPM-GPG-KEY-321st
@@ -121,23 +120,35 @@ old=$RPM_GPG_SUBKEY_FINGERPRINT
 cp -a incoming/rpm-stable incoming/rpm-nightly
 echo nightly > incoming/rpm-nightly/channel
 echo rpm-nightly-fixture > incoming/rpm-nightly/release-tag
-REQUESTED_CHANNEL=stable reject "unexpected artifact"
 rm -f releases/gh-called
-bash "$root/scripts/publish-rpm.sh" incoming published --test-signing
+reject "mixed Stable and Nightly artifacts"
+grep -q 'Unexpected Nightly artifact' reject.log
+if bash "$root/scripts/publish-rpm.sh" incoming/rpm-nightly published --test-signing > reject.log 2>&1; then
+  echo "Accepted a flat Nightly signing test"
+  exit 1
+fi
+grep -q 'Expected a Stable artifact' reject.log
 [[ ! -e releases/gh-called && -z $(git -C published status --porcelain) ]]
-publish
 mv incoming/rpm-nightly saved-nightly
+# Retain any metadata left by the retired channel, including its reference to
+# the old release, without republishing it or blocking Stable primary rotation.
+mkdir -p published/nightly
+printf '%s\n' rpm-nightly-fixture > published/nightly/latest-release
+git -C published add nightly
+git -C published -c user.name=Example -c user.email=test@example.invalid commit -q -m 'Legacy Nightly metadata'
+legacy_tree=$(git -C published rev-parse HEAD:nightly)
+cp "$cert" before-primary.asc
+previous_primary=$RPM_GPG_FINGERPRINT
 new_primary "Second fixture"
 new_subkey
 reject "unapproved primary change"
-PREVIOUS_SIGNER="$old" reject "primary rotation missing a live channel"
-mv saved-nightly incoming/rpm-nightly
+PREVIOUS_SIGNER="$old" bash "$root/scripts/publish-rpm.sh" incoming/rpm-stable published --test-signing
 PREVIOUS_SIGNER="$old" publish
-for channel in stable nightly; do
-  grep -F -- "-key-$RPM_GPG_SUBKEY_FINGERPRINT" "published/$channel/latest-release"
-done
+grep -F -- "-key-$RPM_GPG_SUBKEY_FINGERPRINT" published/stable/latest-release
+[[ $(git -C published rev-parse HEAD:nightly) == "$legacy_tree" ]]
+cmp before-primary.asc "$keys/archive/$previous_primary-$(sha256sum before-primary.asc | cut -d' ' -f1).asc"
 [[ $(<"$keys/FINGERPRINT") == "$RPM_GPG_FINGERPRINT" ]]
-[[ $(find releases -name '*.rpm' | wc -l) == 10 ]]
+[[ $(find releases -name '*.rpm' | wc -l) == 6 ]]
 [[ $(git --git-dir=remote rev-parse rpm-builds) == "$(git -C published rev-parse HEAD)" ]]
 if grep -r -F 'PRIVATE KEY BLOCK' published/keys; then exit 1; fi
 echo "Signed and verified both architectures, release reuse, subkey and primary rotation."
