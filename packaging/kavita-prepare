@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
-install -d -m 0750 /var/lib/kavita/config
-if [[ ! -e /var/lib/kavita/config/appsettings.json ]]; then
-  install -m 0600 /usr/lib/kavita/appsettings-init.json /var/lib/kavita/config/appsettings.json
+config=/var/lib/kavita/config
+settings=$config/appsettings.json
+mkdir -p -m 0750 "$config"
+if [[ -e $settings || -L $settings ]]; then
+  exit 0
 fi
+
+# Publish a complete 0600 file without replacing a concurrent creator's entry.
+tmp=$(mktemp "$config/.appsettings.XXXXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+cat /usr/lib/kavita/appsettings-init.json > "$tmp"
+ln -T -- "$tmp" "$settings" || [[ -e $settings || -L $settings ]]

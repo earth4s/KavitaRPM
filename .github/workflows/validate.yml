@@ -16,8 +16,11 @@ jobs:
       - name: Check shell syntax
         run: |
           for script in scripts/*.sh tests/*.sh packaging/kavita-prepare; do bash -n "$script"; done
-      - name: Test RPM signing and rotation with disposable keys and local releases
+      - name: Install RPM test dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y rpm createrepo-c gnupg
-          bash tests/signing.sh
+      - name: Test RPM installation and upgrade in a temporary root
+        run: bash tests/packaging.sh --rpm
+      - name: Test RPM signing and rotation with disposable keys and local releases
+        run: bash tests/signing.sh

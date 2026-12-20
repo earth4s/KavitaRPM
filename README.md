@@ -13,17 +13,22 @@ curl --fail --location -o kavita-stable.repo https://rpm.321st.dev/kavita/kavita
 sudo install -m 0644 kavita-stable.repo /etc/yum.repos.d/kavita-stable.repo
 sudo dnf makecache --refresh
 sudo dnf install kavita
-sudo systemctl enable --now kavita.service
+systemctl status kavita.service
 ```
+
+A fresh install enables and starts `kavita.service` automatically on a running systemd host. Offline installs enable it for the next boot. Restrict access to port 5000 until you finish initial setup.
 
 Verify the GPG fingerprint against the independently published trusted fingerprint before accepting the key. Do not disable package or metadata signature checks.
 
 Open http://localhost:5000 (or the server's address on port 5000) and finish setup. Grant the dedicated `kavita` service account access to the library directories you choose; do not grant broad root access. The app files are under `/usr/lib/kavita` and persistent configuration, database and backups under `/var/lib/kavita/config`. Do not share the latter directory with another running Kavita instance.
 
-To update, back up the configuration/database first, then run:
+The RPM leaves existing files under `/var/lib/kavita/config` in place. The startup helper creates `appsettings.json` only if missing. Kavita itself can update settings and migrate its database when it starts.
+
+Upgrades leave the service's enabled and running states unchanged. For a running server, stop Kavita and back up `/var/lib/kavita/config` before upgrading. Start it again to load the new version.
 
 ```bash
 sudo systemctl stop kavita
+# Back up /var/lib/kavita/config before continuing.
 sudo dnf upgrade --refresh kavita
 sudo systemctl start kavita
 ```
@@ -81,7 +86,7 @@ For first publication run the workflow with **Publish** enabled, **Test signing*
 4. Run **Build and publish Kavita RPMs** manually on `Main` with **Publish** enabled. Enter the old signing fingerprint in `previous_signer`. Select **both** if both channels are live. Changing the primary requires a successful build for every live channel in that run.
 5. Verify the new fingerprints and both channels on the website. Remove any staged copy when finished. Previous public certificates remain under `keys/archive/` for historical verification. Clients continue using `keys/RPM-GPG-KEY-321st`. Treat a compromised key as a revocation incident and distribute the revocation separately.
 
-The workflow pins the exact signer for RPMs and `repomd.xml`, verifies signatures before release, and publishes the keys and metadata together on `rpm-builds`. Release tags include the signing fingerprint so a rotation never overwrites a signed asset. Re-signing does not change RPM version ordering. Increment the RPM release for packaging changes or to force an upgrade.
+The workflow pins the exact signer for RPMs and `repomd.xml`, verifies signatures before release, and publishes the keys and metadata together on `rpm-builds`. Release tags include the signing fingerprint so a rotation never overwrites a signed asset. Re-signing does not change RPM version ordering. Increment `packaging_release` in `scripts/build-rpm.sh` for packaging changes to both channels.
 
 ## License and attribution
 

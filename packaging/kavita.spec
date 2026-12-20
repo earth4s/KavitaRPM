@@ -15,6 +15,7 @@ AutoReqProv:    no
 Requires:       glibc, libgcc, libstdc++, openssl-libs, libicu, zlib, krb5-libs, libatomic
 Requires:       systemd
 Requires(pre):  shadow-utils
+Requires(post): systemd
 Requires(preun): systemd
 
 %description
@@ -42,7 +43,17 @@ getent group kavita >/dev/null || groupadd -r kavita
 getent passwd kavita >/dev/null || useradd -r -g kavita -d /var/lib/kavita -s /sbin/nologin -c "Kavita service" kavita
 
 %post
-systemctl daemon-reload >/dev/null 2>&1 || :
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || :
+    if [ "$1" -eq 1 ]; then
+        systemctl enable --now kavita.service ||
+            echo "Kavita installed. Check systemctl status kavita.service before use." >&2
+    fi
+elif [ "$1" -eq 1 ]; then
+    # Offline installs can enable the unit for the next boot.
+    systemctl --root=/ enable kavita.service ||
+        echo "Could not enable Kavita. Run systemctl enable --now kavita.service after boot." >&2
+fi
 
 %preun
 if [ "$1" -eq 0 ]; then
