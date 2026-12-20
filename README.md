@@ -1,6 +1,6 @@
 # Install Kavita with DNF
 
-These unofficial Kavita RPMs target Red Hat Enterprise Linux, Fedora, Rocky Linux, and other RPM-based distributions on x86_64 and aarch64 (ARM64).
+These are unofficial Kavita RPM packages that target Red Hat Enterprise Linux, Fedora, Rocky Linux, and other RPM-based distributions on x86_64 and aarch64 (ARM64).
 
 ## Choose a repository
 
