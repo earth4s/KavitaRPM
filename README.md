@@ -26,3 +26,17 @@ systemctl is-active kavita.service
 ```
 
 If the service is disabled or inactive after installation, enable and start it with `sudo systemctl enable --now kavita.service`.
+
+## Grant read-only library access
+
+For a local library with POSIX ACLs, replace `/mnt/library` with your media directory. Keep the media owned by a separate account and make sure `kavita` can traverse each parent directory. Review any existing ACLs first, as `setfacl` can recalculate their permission masks.
+
+```bash
+library=/mnt/library
+sudo dnf install acl
+sudo find "$library" -type d -exec setfacl -m u:kavita:r-x,d:u:kavita:r-x {} +
+sudo find "$library" -type f -exec setfacl -m u:kavita:r-- {} +
+sudo -u kavita ls "$library"
+```
+
+These rules let `kavita` browse directories and read files. Newly created items inherit the default ACL, subject to their creation permissions. Files moved into the library may need the rules reapplied.
