@@ -9,12 +9,13 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 [[ "$channel" == stable || "$channel" == nightly ]]
 export GH_TOKEN="${GH_TOKEN:?}"
+packaging_release=2
 if [[ "$channel" == stable ]]; then
   gh api repos/Kareadita/Kavita/releases/latest > "$work/release.json"
   upstream_tag=$(jq -er '.tag_name | select(test("^v[0-9]+(\\.[0-9]+){1,3}$"))' "$work/release.json")
   version=${upstream_tag#v}
   source_url="https://github.com/Kareadita/Kavita/tree/$upstream_tag"
-  release=1
+  release=$packaging_release
   release_tag="rpm-stable-$upstream_tag-$release"
 else
   source_dir=$(realpath "${3:?nightly source checkout}")
@@ -28,8 +29,8 @@ PY
 )
   source_url="https://github.com/Kareadita/Kavita/tree/$source_sha"
   # RPM release sorts below the stable release for the same version.
-  release="0.nightly.$(git -C "$source_dir" show -s --format=%ct HEAD).g${source_sha:0:12}"
-  release_tag="rpm-nightly-$source_sha"
+  release="0.nightly.$(git -C "$source_dir" show -s --format=%ct HEAD).g${source_sha:0:12}.$packaging_release"
+  release_tag="rpm-nightly-$source_sha-$packaging_release"
   (cd "$source_dir/UI/Web" && npm ci --legacy-peer-deps && npm run prod)
   rm -rf "$source_dir/Kavita.Server/wwwroot"
   mkdir -p "$source_dir/Kavita.Server/wwwroot"
@@ -90,5 +91,9 @@ PY
   rpm -qpl "${rpms[0]}" > "$top/file-list"
   grep -Fx /usr/lib/kavita/Kavita "$top/file-list"
   grep -Fx /usr/lib/systemd/system/kavita.service "$top/file-list"
+  if grep -Eq '^/var/lib/kavita(/|$)|^/usr/lib/kavita/config/' "$top/file-list"; then
+    echo "Refusing to package persistent Kavita data" >&2
+    exit 1
+  fi
   cp "${rpms[0]}" "$out/"
 done
