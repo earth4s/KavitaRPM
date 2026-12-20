@@ -1,57 +1,112 @@
 # KavitaRPM
 
-Unofficial automated RPM packaging for [Kavita](https://github.com/Kareadita/Kavita), a self-hosted reading server. No container runtime is required to install the RPM.
+Install [Kavita](https://github.com/Kareadita/Kavita) as a native systemd service with DNF. These unofficial RPMs include the .NET runtime and web interface. No container runtime is required.
 
-## Install (after signed packages are published)
+[Installation guide](https://rpm.321st.dev/) · [Available packages](https://rpm.321st.dev/packages/) · [Signing keys](https://rpm.321st.dev/kavita/keys/)
 
-Visit [rpm.321st.dev](https://rpm.321st.dev/) for availability, the signing key fingerprint, and the repository files. Intended platforms are supported Fedora and Enterprise Linux releases on x86_64 and aarch64; compatibility is not yet certified.
+The packages target Fedora and Enterprise Linux on x86_64 and aarch64 (ARM64). Compatibility with individual distribution releases has not been certified.
 
-Download the stable repository configuration:
+## Install stable
 
-```bash
-curl --fail --location -o kavita-stable.repo https://rpm.321st.dev/kavita/kavita-stable.repo
-sudo install -m 0644 kavita-stable.repo /etc/yum.repos.d/kavita-stable.repo
-sudo dnf makecache --refresh
-sudo dnf install kavita
-systemctl status kavita.service
-```
+Use these commands for a fresh installation. If you already run Kavita, see [Upgrade Kavita](#upgrade-kavita). To change release channels, follow the [channel instructions](#choose-a-release-channel) first.
 
-A fresh install enables and starts `kavita.service` automatically on a running systemd host. Offline installs enable it for the next boot. Restrict access to port 5000 until you finish initial setup.
-
-Verify the GPG fingerprint against the independently published trusted fingerprint before accepting the key. Do not disable package or metadata signature checks.
-
-Open http://localhost:5000 (or the server's address on port 5000) and finish setup. Grant the dedicated `kavita` service account access to the library directories you choose; do not grant broad root access. The app files are under `/usr/lib/kavita` and persistent configuration, database and backups under `/var/lib/kavita/config`. Do not share the latter directory with another running Kavita instance.
-
-The RPM leaves existing files under `/var/lib/kavita/config` in place. The startup helper creates `appsettings.json` only if missing. Kavita itself can update settings and migrate its database when it starts.
-
-Upgrades leave the service's enabled and running states unchanged. For a running server, stop Kavita and back up `/var/lib/kavita/config` before upgrading. Start it again to load the new version.
+Before installing, restrict access to TCP port 5000 until you finish setup. When DNF prompts you to import a key, compare its fingerprint with a trusted, independently obtained copy. Keep both package and repository metadata signature checks enabled.
 
 ```bash
-sudo systemctl stop kavita
-# Back up /var/lib/kavita/config before continuing.
-sudo dnf upgrade --refresh kavita
-sudo systemctl start kavita
+curl --fail --location -o kavita-stable.repo https://rpm.321st.dev/kavita/kavita-stable.repo &&
+sudo install -m 0644 kavita-stable.repo /etc/yum.repos.d/kavita-stable.repo &&
+sudo dnf --refresh --disablerepo='kavita-nightly*' --enablerepo=kavita-stable install kavita
 ```
 
-Remove with `sudo dnf remove kavita`. Persistent data is intentionally retained; back it up before any manual removal.
+### Check the service
 
-Nightly is opt-in: download `https://rpm.321st.dev/kavita/kavita-nightly.repo` and enable that repository only when you intend to run experimental builds. Stable and nightly share the package name and data directory; do not downgrade a migrated database.
+Starting with packaging revision 2, a fresh install runs `systemctl enable --now kavita.service` on a running systemd host. An offline installation enables the service for the next boot. Check the installed package and service state with these commands.
+
+```bash
+rpm -q kavita
+systemctl is-enabled kavita.service
+systemctl is-active kavita.service
+```
+
+If you installed an earlier RPM and want Kavita to start now and at boot, run the following once.
+
+```bash
+sudo systemctl enable --now kavita.service
+```
+
+Open [http://localhost:5000](http://localhost:5000) on the server or use its address on port 5000 from a trusted network. Finish initial setup and grant the `kavita` service account access to the library directories you select.
+
+If startup fails, inspect the service status and recent logs.
+
+```bash
+sudo systemctl status kavita.service --no-pager
+sudo journalctl -u kavita.service -b -n 100 --no-pager
+```
+
+## Configuration and persistent data
+
+| Path | Purpose |
+| --- | --- |
+| `/usr/lib/kavita` | Application files replaced by RPM upgrades |
+| `/usr/lib/kavita/config` | Symbolic link to the persistent data directory |
+| `/var/lib/kavita/config` | Settings, database, backups and other Kavita state |
+| `/var/lib/kavita/config/appsettings.json` | Local application settings |
+
+The RPM leaves existing files under `/var/lib/kavita/config` untouched. At service startup, the helper creates `appsettings.json` from the packaged template only when the file is missing. It preserves existing files and symbolic links. Kavita itself may update settings or migrate its database when it starts.
+
+Keep a separate backup of your media libraries. Never run two Kavita instances against the same data directory.
+
+## Upgrade Kavita
+
+An RPM upgrade leaves the service's current running and enabled states unchanged. A stopped service stays stopped, and a disabled service stays disabled. A running process needs a restart to load the new version.
+
+For a **running server** with one Kavita channel enabled, this sequence stops Kavita, backs up the entire configuration directory, upgrades the RPM and starts Kavita again.
+
+```bash
+sudo systemctl stop kavita.service &&
+sudo install -d -m 0700 /var/backups/kavita &&
+sudo tar -C /var/lib/kavita -czf "/var/backups/kavita/config-$(date -u +%Y%m%dT%H%M%SZ).tar.gz" config &&
+sudo dnf --refresh upgrade kavita &&
+sudo systemctl start kavita.service &&
+systemctl is-active kavita.service
+```
+
+If the backup or upgrade fails, the sequence stops and Kavita stays offline. Resolve the error before starting the service. If Kavita is already stopped and should stay stopped, back up the directory and run only `sudo dnf --refresh upgrade kavita` after the backup succeeds.
+
+## Choose a release channel
+
+- **[Stable](https://rpm.321st.dev/#stable)** uses official upstream release archives and is recommended for regular use.
+- **[Nightly](https://rpm.321st.dev/#nightly)** builds from `develop` and is intended for testing. The downloadable nightly repository file is disabled by default.
+
+Use the linked installation commands to save your channel choice for future DNF upgrades. They replace both local Kavita repository files and disable the other channel. Both channels use the same package name and data directory. Back up your data before switching. If a newer build has migrated the database, use a compatible backup or a fresh configuration before returning to an older build.
+
+## Remove Kavita
+
+```bash
+sudo dnf remove kavita
+```
+
+Removal stops and disables the service and retains `/var/lib/kavita/config`. A later fresh installation can reuse that data. Check database compatibility before reinstalling an older version.
 
 ## Build and publishing architecture
 
-- `Main`: default branch; RPM spec, systemd packaging, CI and documentation only.
-- `develop`: upstream development mirror synchronized by fast-forward only.
-- `rpm-builds`: generated DNF metadata, public verification key, repository files and links; no large RPM binaries in Git history.
-- GitHub Releases: immutable versioned RPM downloads referenced by the signed repository metadata.
-- [rpm.321st.dev](https://github.com/earth4s/rpm.321st.dev): distribution website, which deploys the public `rpm-builds` metadata.
+| Location | Purpose |
+| --- | --- |
+| [Main](https://github.com/earth4s/KavitaRPM/tree/Main) | RPM spec, systemd unit, build scripts, tests and documentation |
+| [develop](https://github.com/earth4s/KavitaRPM/tree/develop) | Upstream development mirror synchronized by fast-forward only |
+| [rpm-builds](https://github.com/earth4s/KavitaRPM/tree/rpm-builds) | Signed DNF metadata, public keys and repository files |
+| [GitHub Releases](https://github.com/earth4s/KavitaRPM/releases) | Versioned RPM downloads referenced by the signed metadata |
+| [rpm.321st.dev](https://github.com/earth4s/rpm.321st.dev) | Distribution website that publishes the repository metadata |
 
-The stable job repackages official upstream release archives after SHA-256 verification against release asset digests. The nightly job builds the UI and self-contained .NET application from the exact `develop` commit, runs upstream tests, and packages x86_64/aarch64 binaries. These are unofficial RPMs, not upstream Kavita releases.
+The [validation workflow](.github/workflows/validate.yml) tests installation and upgrade with a disposable RPM in a temporary root. It checks that configuration files survive upgrades and records service commands with a simulated `systemctl`. Signing and rotation tests use disposable keys and a local test remote.
 
-The build workflow runs daily (05:17 UTC) and supports manual stable/nightly/both runs. Manual builds default to artifact-only; enable Publish only after signing setup. The publish job signs and verifies both packages, publishes non-overwriting versioned Release assets, generates signed DNF metadata, and fast-forwards only `rpm-builds`. A separate website workflow synchronizes the public metadata. The workflow never pushes to upstream or updates `develop`.
+The [build workflow](.github/workflows/rpm.yml) runs daily at 05:17 UTC. Stable builds verify upstream archives against their SHA-256 digests. Nightly builds compile the UI and self-contained .NET application from the exact `develop` commit and run upstream tests. Both channels produce x86_64 and aarch64 RPMs.
+
+Manual runs can build stable, nightly or both. By default they save unsigned artifacts. The publish job signs and verifies packages and metadata, creates versioned release assets and updates only `rpm-builds`. A separate website workflow synchronizes the public metadata.
 
 ### Configure signing
 
-Only the publish job on `Main` uses the [rpm-signing environment](https://github.com/earth4s/KavitaRPM/settings/environments/31250739339/edit). Keep its deployment policy set to the single branch `Main` with no tags. Keep the private certification key and its revocation certificate offline. Use a dedicated, passphrase-protected RSA signing subkey with only the `S` capability. The validation workflow uses disposable keys and a local test remote.
+The test-signing and publish jobs on `Main` use the [rpm-signing environment](https://github.com/earth4s/KavitaRPM/settings/environments/31250739339/edit). Keep its deployment policy set to the single branch `Main` with no tags. Keep the private certification key and its revocation certificate offline. Use a dedicated, passphrase-protected RSA signing subkey with only the `S` capability.
 
 On the offline host, identify both full fingerprints. Export exactly one signing subkey with the trailing `!` and keep the armored export private.
 
