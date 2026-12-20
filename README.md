@@ -2,16 +2,14 @@
 
 These are unofficial Kavita RPM packages that target Red Hat Enterprise Linux, Fedora, Rocky Linux, and other RPM-based distributions on x86_64 and aarch64 (ARM64).
 
-## Choose a repository
-
-Use **stable** for a fresh installation. For experimental builds, follow the [nightly installation instructions](https://rpm.321st.dev/#nightly) instead. Keep only one Kavita repository enabled.
-
-## Install stable
+## Configure the stable repository
 
 ```bash
 curl --fail --location -o kavita-stable.repo https://rpm.321st.dev/kavita/kavita-stable.repo &&
 sudo install -m 0644 kavita-stable.repo /etc/yum.repos.d/kavita-stable.repo
 ```
+
+## Install Kavita
 
 DNF fetches the signing key automatically. If prompted to import it, accept only if the fingerprint matches the [published fingerprint](https://github.com/earth4s/KavitaRPM/blob/rpm-builds/keys/FINGERPRINT).
 
