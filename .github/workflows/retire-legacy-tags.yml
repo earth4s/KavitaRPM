@@ -1,0 +1,104 @@
+name: Retire legacy Kavita tags
+on:
+  push:
+    branches: [Main]
+    paths: [.github/workflows/retire-legacy-tags.yml]
+permissions:
+  contents: write
+jobs:
+  clean:
+    if: github.repository == 'earth4s/KavitaRPM' && github.ref == 'refs/heads/Main' && github.event.before == '89094364447487f887306f87dec3c98fa4d99211' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify the release and delete only the 66 recorded historical tag references
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '[.id,.tag_name] | @tsv') == $'491990524\tv0.9.2' ]]
+          cat > "$RUNNER_TEMP/expected" <<'TAGS'
+          9fb16fdb063141ecc065c9488616b14fa4335262 refs/tags/v0.1
+          90318e8e7813f60ae73aeb99341724d139855f62 refs/tags/v0.2
+          914cdac8fe201105966e6c011b4d34afed40d9f4 refs/tags/v0.3
+          609eda3254012547820eed9d5b90e471d6a6e637 refs/tags/v0.3.1
+          d2914a0e79d0f63c1d1b7d9754618818d998b4e7 refs/tags/v0.3.2
+          55d47eb1b9d5cdb63392f4d4e16feaead0297e22 refs/tags/v0.3.5
+          3e031ab4580f4f2cad5fb3b576b38e01fd41f927 refs/tags/v0.3.6
+          32bd5d6ee6cc02c82c8e3b9dfdfbbe5da648c098 refs/tags/v0.3.7
+          e37931b0da09038c1591d2ba14736ec9bbe40162 refs/tags/v0.4
+          8211f1ce0e2948d848b77a694be86764d8e16a17 refs/tags/v0.4.1
+          f0f74e867e594930d6e07dd066acace95ddfe695 refs/tags/v0.4.1.1
+          adcee4f15efd9bfe58fcfd2e8aad2b2fc1d0b771 refs/tags/v0.4.2
+          d97e81d53ef8478c197732c9c891cf9662ed527a refs/tags/v0.4.3
+          e646f9ce384a00eb64ad0908456e169b3b938380 refs/tags/v0.4.4
+          a51db05833a3b1c600815fe393c511ff151b15e0 refs/tags/v0.4.5
+          6399e255e621c087a9a629b5b2ba8c034544b3e9 refs/tags/v0.4.6
+          8babadcb9fe2d151351ed123ce9180bbe23dfc2d refs/tags/v0.4.7
+          3659296eb9dff02f1a48b69a8cf0981974d3cb9c refs/tags/v0.4.8
+          34d34ef233a021c72c0731a85223563fdd65a886 refs/tags/v0.4.9
+          a6d8c833e61365b244075cccf034b3c14c1e2a7b refs/tags/v0.4.9.1
+          7fb41f09456ddb544a045482f986e952777889ca refs/tags/v0.4.9.2
+          7af39c3531ccddd6b359fbb9117bd4a7685602bd refs/tags/v0.5.0
+          d7450497a66b9ac80c8443b9e41586b6470cecbc refs/tags/v0.5.1
+          2193451dfb9e3337220e29303b653f49e0f2bf99 refs/tags/v0.5.1.1
+          a00e8f121f6e42c3c401aa010171e9546e5dc672 refs/tags/v0.5.2
+          3ec48145257bd05e3ff5043a2e8ccf04456d37b1 refs/tags/v0.5.2.3
+          912dfa8a800db68982f92e5b4e1ad4d37d76a818 refs/tags/v0.5.2.5
+          dd83b6a9a1ee06dd342b96b3be5ca36c6d1ba8d6 refs/tags/v0.5.3
+          3430a614801f15e4b3c0182f5ec12e4b9c813dda refs/tags/v0.5.4
+          9c31f7e7c81b919923cb2e3857439ec0d16243e4 refs/tags/v0.5.4.1
+          5e273d5d9e521f5a126a2eda551024292705f2f1 refs/tags/v0.5.4.2
+          ae891c34a2139b2b9c4669facb90dd06bf129bfb refs/tags/v0.5.5
+          e649f5cf9dadf8dfb869d538f2c9e8fd36ef823f refs/tags/v0.5.6
+          40431f94101750809c0db03007ef186a494b600f refs/tags/v0.6.0
+          f907486c74592104dc9511cf5bf8ecbedfbe4ccb refs/tags/v0.6.1
+          1d4520659394dc0c6004761b8fc42e849256533c refs/tags/v0.7
+          2b181e2b3d73c41395a4579926fe42ba15e316f5 refs/tags/v0.7.1
+          90c9e4954e03f67a2cff67a86023c07a589a5070 refs/tags/v0.7.1.4
+          a29432cb5daf16e4e223db4b3fa83cb0088eb6e0 refs/tags/v0.7.10
+          cf1dc7d42c3d8e3594567d6819bab0d411779218 refs/tags/v0.7.10.1
+          b6d4938e226ecea53907cc121b36ee5cfc380dd9 refs/tags/v0.7.10.2
+          caf2ba08b851ff6073503661ff9396c26ffe9a33 refs/tags/v0.7.11
+          2ddea89273ae4fbc488768cd8d6a8c6db5cb789e refs/tags/v0.7.11.1
+          b55f0b989437a7cf9a7373a41eca6232e0c67bd8 refs/tags/v0.7.11.2
+          7901055c66ee8ae8e0defb2e3802a8c9ac617596 refs/tags/v0.7.12
+          436b92e59c81ea7eee91c1acd9163665c2aa414a refs/tags/v0.7.13
+          a40c019ddb4dd8d83bcee84240b1732b0c7eb808 refs/tags/v0.7.14
+          4d83f2f6c4f6a3768cec464450d84724fb7a66d0 refs/tags/v0.7.2
+          fb5ccfe880016da8381753eaddd53758331ca153 refs/tags/v0.7.3
+          99aed3d5999216a9601bdb8303e7195beec2506f refs/tags/v0.7.3.1
+          a8ee1d2191b7602bd5ba0e86457d65cf7dbc07e9 refs/tags/v0.7.4
+          2b37b401164e00da4aa9ad4c9f624a9a80cfc66d refs/tags/v0.7.5
+          06a1fe47e2c9970826172dcdbd2e5941aa3c39db refs/tags/v0.7.6
+          f434e6f8b48bac9951d9b8d538113618df823d72 refs/tags/v0.7.7
+          152089a2160fa937d9f7315626faae07b9536e8e refs/tags/v0.7.8
+          922241753654894e0780d3956687ebd3147373a2 refs/tags/v0.7.9
+          5a7fd25548633b682a48edd071f7c376c9158cc1 refs/tags/v0.8.0
+          38dd4a97db1ff55bce8490235bf6365c4075956c refs/tags/v0.8.1
+          c850f49cd4429a1d2fc470e0be45a9b44a72f0ef refs/tags/v0.8.2
+          9c34c19f6a8ba2c03c38993e789dc9128112159c refs/tags/v0.8.3
+          894b49bb7620b860c80f95175a1adbe9c03a4ce8 refs/tags/v0.8.3.2
+          d4028a8d6801ce48672f99d0682fb3923a70a2cf refs/tags/v0.8.4
+          fc7c49f5ccbbd9113f6dfee17882aa640eca52b7 refs/tags/v0.8.4.2
+          292dc55809e0cfc3fbaf21801397faadccc69000 refs/tags/v0.8.5
+          e76a7152db40c78887792c31fc89007169656361 refs/tags/v0.8.6.1
+          9bb741a81bbbf3c86f053dd7e85b498f2740546f refs/tags/v0.8.6.2
+          34f8f00a0b5ca23896fd1ff8b46c6d667795024a refs/tags/v0.9.2
+          TAGS
+          git ls-remote --refs --tags origin | awk '{print $1, $2}' | sort > "$RUNNER_TEMP/live"
+          sort "$RUNNER_TEMP/expected" | diff -u - "$RUNNER_TEMP/live"
+          leases=()
+          deletes=()
+          while read -r oid ref; do
+            if [[ $ref == refs/tags/v0.9.2 ]]; then continue; fi
+            [[ $ref =~ ^refs/tags/v0\.[0-8](\.[0-9]+)*$ ]]
+            leases+=("--force-with-lease=$ref:$oid")
+            deletes+=(":$ref")
+          done < "$RUNNER_TEMP/expected"
+          [[ ${#deletes[@]} == 66 ]]
+          git push --atomic "${leases[@]}" origin "${deletes[@]}"
+          [[ $(git ls-remote --refs --tags origin) == $'34f8f00a0b5ca23896fd1ff8b46c6d667795024a\trefs/tags/v0.9.2' ]]
