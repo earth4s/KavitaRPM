@@ -1,120 +1,24 @@
-name: Rebuild Kavita v0.9.2
+name: Retire archived Kavita packages
 on:
   push:
     branches: [Main]
     paths: [.github/workflows/rebuild-v092.yml]
 permissions:
-  contents: read
-concurrency:
-  group: kavita-rpm-pipeline
-  cancel-in-progress: false
+  contents: write
 jobs:
-  refresh:
-    if: github.repository == 'earth4s/KavitaRPM' && github.ref == 'refs/heads/Main' && github.event.before == '0640c214a9296839d0ba11dc42e7067c283a966a' && github.run_attempt == 1
-    environment: rpm-signing
+  cleanup:
+    if: github.repository == 'earth4s/KavitaRPM' && github.ref == 'refs/heads/Main' && github.event.before == '9f41b96c824ad9d7764f66e1d5f9c8295186cfcd' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    permissions:
-      contents: write
-      actions: write
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          ref: rpm-builds
-          path: published
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y rpm createrepo-c gnupg binutils jq
-      - name: Verify upstream and retire the four previous RPM releases
+      - name: Remove only the superseded private draft and all of its assets
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
         run: |
           set -euo pipefail
-          api="repos/$GITHUB_REPOSITORY"
-          [[ $(git -C published rev-parse HEAD) == e0b82bee4858d7cfac11c61e9507a785301c3132 ]]
-          [[ $(gh api repos/Kareadita/Kavita/git/ref/tags/v0.9.2 --jq .object.sha) == 4eac603f61e17a9813dd26f0b5bdd5f519a1bd52 ]]
-          gh api repos/Kareadita/Kavita/releases/tags/v0.9.2 | jq -e '
-            .id == 474399200 and .tag_name == "v0.9.2" and .draft == false and .prerelease == false and
-            any(.assets[]; .name == "kavita-linux-arm64.tar.gz" and .digest == "sha256:4b5f4f8b385865f9655e5be07e3765807f2e5745930ef179257b160d9415040b") and
-            any(.assets[]; .name == "kavita-linux-x64.tar.gz" and .digest == "sha256:34a6274cdd38b618bfd0c2581c00bdde8bfb938b15b86bbb3b4df6df59f22432")'
-          cat > "$RUNNER_TEMP/retired" <<'LIST'
-          489940479 rpm-nightly-efeb37f84a59cc9b8f846cfb0137d80b10193dd1-2-key-A93F018BE062D09DDAF8A2A6D53576AEEB949DC1 c75a1a3f8a227a41ae51cbaa78ab4efcb3a69e8f -
-          489596163 rpm-nightly-efeb37f84a59cc9b8f846cfb0137d80b10193dd1-key-A93F018BE062D09DDAF8A2A6D53576AEEB949DC1 4320d287255f1c469a6a986a7702baee4b210397 -
-          489596092 rpm-stable-v0.9.2-1-key-A93F018BE062D09DDAF8A2A6D53576AEEB949DC1 4320d287255f1c469a6a986a7702baee4b210397 -
-          491978120 rpm-stable-v0.9.2-2-key-A93F018BE062D09DDAF8A2A6D53576AEEB949DC1 c75a1a3f8a227a41ae51cbaa78ab4efcb3a69e8f 918326478,918326483
-          LIST
-          while read -r id tag commit assets; do
-            gh api "$api/releases/$id" | jq -e --arg tag "$tag" --arg assets "$assets" '
-              .tag_name == $tag and .draft == false and (.immutable != true) and
-              (if (.assets|length)==0 then "-" else [.assets[].id]|sort|join(",") end) == $assets'
-            [[ $(gh api "$api/git/ref/tags/$tag" --jq .object.sha) == "$commit" ]]
-          done < "$RUNNER_TEMP/retired"
-          while read -r id tag commit assets; do
-            gh api --method DELETE "$api/releases/$id"
-            gh api --method DELETE "$api/git/refs/tags/$tag"
-            echo "Retired release $id and its tag"
-          done < "$RUNNER_TEMP/retired"
-          git -C published rm -qr -- nightly kavita-nightly.repo
-      - name: Build from the official v0.9.2 archives
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          bash scripts/build-rpm.sh stable "$GITHUB_WORKSPACE/out" v0.9.2
-      - name: Sign RPMs, publish Release assets and update rpm-builds
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
-          RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
-          RPM_GPG_SUBKEY_FINGERPRINT: ${{ vars.RPM_GPG_SUBKEY_FINGERPRINT }}
-          REQUESTED_CHANNEL: stable
-          PREVIOUS_SIGNER: ''
-          RPM_GPG_FINGERPRINT: ${{ vars.RPM_GPG_FINGERPRINT }}
-        run: bash scripts/publish-rpm.sh out published
-      - name: Download the signed packages and check against published metadata
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag=$(<published/stable/latest-release)
-          [[ $tag == rpm-stable-v0.9.2-key-A93F018BE062D09DDAF8A2A6D53576AEEB949DC1 ]]
-          [[ $(<published/stable/source-url) == https://github.com/Kareadita/Kavita/tree/v0.9.2 ]]
-          mkdir verify
-          gh release download "$tag" -R "$GITHUB_REPOSITORY" -p '*.rpm' -D verify
-          rpm --dbpath "$RUNNER_TEMP/verification" --import published/keys/RPM-GPG-KEY-321st
-          for arch in x86_64 aarch64; do
-            rpmfile=verify/kavita-0.9.2-1.$arch.rpm
-            rpmkeys --dbpath "$RUNNER_TEMP/verification" --checksig --verbose "$rpmfile"
-            rpm -qp --qf '%{NAME} %{VERSION} %{RELEASE} %{ARCH}\n' "$rpmfile" | grep -Fx "kavita 0.9.2 1 $arch"
-            rpm -qp --scripts "$rpmfile" | grep -F 'systemctl enable --now kavita.service'
-            python3 - "$rpmfile" "published/stable/$arch/repodata" <<'PY'
-          import gzip, hashlib, pathlib, sys, xml.etree.ElementTree as ET
-          rpm, meta = map(pathlib.Path, sys.argv[1:])
-          primary = ET.parse(meta/'repomd.xml').find(".//{*}data[@type='primary']/{*}location")
-          with gzip.open(meta/pathlib.Path(primary.get('href')).name) as fh:
-              packages = ET.parse(fh).findall('{*}package')
-          assert len(packages)==1
-          checksum = packages[0].find('{*}checksum')
-          assert checksum.text == hashlib.new(checksum.get('type'),rpm.read_bytes()).hexdigest()
-          print('Matched published RPM to signed metadata:',rpm.name)
-          PY
-          done
-      - name: Clean up superseded RPM build artifacts
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          api="repos/$GITHUB_REPOSITORY/actions/artifacts"
-          for id in 17486859977 17440402887 17361693467 17361618007 17339876923 17339716438 17339122634 17338567477 17305409818 17220978829 17196038395; do
-            if gh api "$api/$id" | jq -e '(.name == "rpm-stable" or .name == "rpm-nightly") and .workflow_run.head_branch == "Main"' >/dev/null; then
-              gh api --method DELETE "$api/$id"
-              echo "Removed RPM build artifact $id"
-            fi
-          done
+          endpoint="repos/$GITHUB_REPOSITORY/releases/487383533"
+          gh api "$endpoint" | jq -e '
+            .draft == true and .tag_name == "v0.9.2.0-kavitarpm.nightly.20261217.18.1" and
+            ([.assets[].id] | sort) == [899309975,899309977,899311052,899311053,899354307,899354308,899356081,899356082]'
+          gh api --method DELETE "$endpoint"
+          echo "Deleted approved private draft 487383533 and its eight assets"
