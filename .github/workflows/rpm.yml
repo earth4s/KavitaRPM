@@ -1,8 +1,8 @@
 name: Build and publish Kavita RPMs
 
 on:
-  schedule:
-    - cron: '17 5 * * *'
+  repository_dispatch:
+    types: [kavita-stable-release]
   workflow_dispatch:
     inputs:
       test_signing:
@@ -28,15 +28,42 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
     steps:
       - name: Reject conflicting signing options
         if: inputs.test_signing && inputs.publish
         run: |
           echo "::error::Select either Test signing or Publish."
           exit 1
+      - uses: actions/checkout@v5
+        if: github.event_name == 'repository_dispatch'
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        if: github.event_name == 'repository_dispatch'
+        with:
+          ref: rpm-builds
+          path: published
+          persist-credentials: false
+      - name: Recheck the dispatched release after taking the pipeline lock
+        id: release
+        if: github.event_name == 'repository_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ github.event.client_payload.tag }}
+        run: |
+          tag=$(bash scripts/check-upstream-release.sh published/stable/source-url)
+          if [[ -n $tag && $tag == "$REQUESTED_TAG" ]]; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Dispatched release is already published, stale, or not the current Stable release."
+          fi
   build:
     needs: plan
-    if: github.repository == 'earth4s/KavitaRPM' && github.ref == 'refs/heads/Main'
+    if: >-
+      github.repository == 'earth4s/KavitaRPM' && github.ref == 'refs/heads/Main' &&
+      (github.event_name == 'workflow_dispatch' || needs.plan.outputs.tag != '')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -50,7 +77,8 @@ jobs:
       - name: Build and inspect both architecture packages
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/build-rpm.sh stable "$GITHUB_WORKSPACE/out"
+          UPSTREAM_TAG: ${{ needs.plan.outputs.tag }}
+        run: bash scripts/build-rpm.sh stable "$GITHUB_WORKSPACE/out" "$UPSTREAM_TAG"
       - uses: actions/upload-artifact@v5
         with:
           name: rpm-stable
@@ -99,7 +127,7 @@ jobs:
       needs.plan.result == 'success' && needs.build.result == 'success' &&
       github.repository == 'earth4s/KavitaRPM' &&
       github.ref_type == 'branch' && github.ref == 'refs/heads/Main' &&
-      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish == true && !inputs.test_signing))
+      (github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && inputs.publish == true && !inputs.test_signing))
     environment: rpm-signing
     runs-on: ubuntu-24.04
     timeout-minutes: 30

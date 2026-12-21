@@ -11,8 +11,17 @@ trap 'rm -rf "$work"' EXIT
 export GH_TOKEN="${GH_TOKEN:?}"
 packaging_release=2
 if [[ "$channel" == stable ]]; then
-  gh api repos/Kareadita/Kavita/releases/latest > "$work/release.json"
+  requested_tag=${3:-}
+  if [[ -n $requested_tag ]]; then
+    [[ $requested_tag =~ ^v[0-9]+(\.[0-9]+){1,3}$ ]]
+    endpoint="repos/Kareadita/Kavita/releases/tags/$requested_tag"
+  else
+    endpoint=repos/Kareadita/Kavita/releases/latest
+  fi
+  gh api "$endpoint" > "$work/release.json"
+  jq -e '.draft == false and .prerelease == false and (.published_at | type == "string")' "$work/release.json" >/dev/null
   upstream_tag=$(jq -er '.tag_name | select(test("^v[0-9]+(\\.[0-9]+){1,3}$"))' "$work/release.json")
+  [[ -z $requested_tag || $upstream_tag == "$requested_tag" ]]
   version=${upstream_tag#v}
   source_url="https://github.com/Kareadita/Kavita/tree/$upstream_tag"
   release=$packaging_release

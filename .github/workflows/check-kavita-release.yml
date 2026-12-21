@@ -1,0 +1,53 @@
+name: Check for a new Kavita Stable release
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kavita-upstream-release-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'earth4s/KavitaRPM' && github.ref == 'refs/heads/Main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: rpm-builds
+          path: published
+          persist-credentials: false
+      - name: Compare upstream Stable with the published source
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(bash scripts/check-upstream-release.sh published/stable/source-url)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  dispatch:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Start the RPM pipeline for this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/dispatches" \
+            -f event_type=kavita-stable-release -f "client_payload[tag]=$TAG"
