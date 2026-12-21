@@ -9,7 +9,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 [[ "$channel" == stable || "$channel" == nightly ]]
 export GH_TOKEN="${GH_TOKEN:?}"
-packaging_release=2
+packaging_release=1
 if [[ "$channel" == stable ]]; then
   requested_tag=${3:-}
   if [[ -n $requested_tag ]]; then
@@ -25,7 +25,8 @@ if [[ "$channel" == stable ]]; then
   version=${upstream_tag#v}
   source_url="https://github.com/Kareadita/Kavita/tree/$upstream_tag"
   release=$packaging_release
-  release_tag="rpm-stable-$upstream_tag-$release"
+  release_tag="rpm-stable-$upstream_tag"
+  if [[ $release != 1 ]]; then release_tag+="-$release"; fi
 else
   source_dir=$(realpath "${3:?nightly source checkout}")
   source_sha=$(git -C "$source_dir" rev-parse HEAD)
@@ -46,8 +47,6 @@ PY
   cp -a "$source_dir/UI/Web/dist/browser/." "$source_dir/Kavita.Server/wwwroot/"
   (cd "$source_dir" && dotnet test --verbosity minimal --filter 'Category!=Integration')
 fi
-# Normalize versions to four numeric components for consistent stable/nightly ordering.
-while [[ $(awk -F. '{print NF}' <<< "$version") -lt 4 ]]; do version="$version.0"; done
 printf '%s\n' "$release_tag" > "$out/release-tag"
 printf '%s\n' "$source_url" > "$out/source-url"
 printf '%s\n' "$channel" > "$out/channel"

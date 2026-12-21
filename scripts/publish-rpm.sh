@@ -133,7 +133,7 @@ if [[ -f $work/stable/new-release ]]; then
   tag=$(<"$repo/stable/latest-release")
   source_url=$(<"$repo/stable/source-url")
   gh release create "$tag" "$work/stable/rpms/"*.rpm -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
-    --title "Kavita RPM $tag" --notes "Unofficial signed RPMs. Signing subkey $signer under $primary. Upstream source $source_url . Packaging source https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA ."
+    --title "Kavita ${source_url##*/}" --notes "Unofficial signed RPMs. Signing subkey $signer under $primary. Upstream source $source_url . Packaging source https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA ."
 fi
 if ! git -C "$repo" diff --cached --quiet; then
   git -C "$repo" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish stable RPM metadata signed by $signer"
