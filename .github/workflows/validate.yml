@@ -16,6 +16,8 @@ jobs:
       - name: Check shell syntax
         run: |
           for script in scripts/*.sh tests/*.sh packaging/kavita-prepare; do bash -n "$script"; done
+      - name: Test version-only release policy
+        run: python3 tests/release-policy.py
       - name: Test the upstream Stable release gate
         run: bash tests/upstream-release.sh
       - name: Install RPM test dependencies

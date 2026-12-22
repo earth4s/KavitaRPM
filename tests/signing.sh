@@ -79,6 +79,10 @@ reject() {
   before=$(git -C published rev-parse HEAD)
   if publish > reject.log 2>&1; then echo "Unexpected success: $1"; exit 1; fi
   [[ $before == "$(git -C published rev-parse HEAD)" ]]
+  # Each failed Actions run starts with a fresh checkout. Do the same here,
+  # including certificate changes made before a later validation failure.
+  git -C published reset --hard "$before" >/dev/null
+  git -C published clean -fd >/dev/null
   echo "Correctly rejected $1"
 }
 export RPM_GPG_PASSPHRASE="$password"
@@ -121,13 +125,23 @@ echo v1.0-9 > incoming/rpm-stable/release-tag
 reject "tag and RPM release mismatch"
 echo v1.0 > incoming/rpm-stable/release-tag
 new_subkey
-RPM_GPG_PRIVATE_KEY=$(offline --armor --export-secret-subkeys "$RPM_GPG_FINGERPRINT") PREVIOUS_SIGNER="$old" reject "multiple private subkeys"
-reject "unapproved rotation"
-GITHUB_EVENT_NAME=schedule PREVIOUS_SIGNER="$old" reject "scheduled rotation"
-PREVIOUS_SIGNER="$old" reject "rotation cannot replace an existing version tag"
 build_fixture 2
+RPM_GPG_PRIVATE_KEY=$(offline --armor --export-secret-subkeys "$RPM_GPG_FINGERPRINT") PREVIOUS_SIGNER="$old" reject "multiple private subkeys"
+build_fixture 1
+PREVIOUS_SIGNER="$old" reject "rotation cannot replace an existing version tag"
+grep -q 'higher RPM release' reject.log
+build_fixture 2
+reject "unapproved rotation"
+grep -q 'Rotation requires a manual run with the previous signing fingerprint' reject.log
+GITHUB_EVENT_NAME=schedule PREVIOUS_SIGNER="$old" reject "scheduled rotation"
+grep -q 'Rotation requires a manual run with the previous signing fingerprint' reject.log
 PREVIOUS_SIGNER="$old" publish
 [[ $(<published/stable/latest-release) == v1.0-2 ]]
+build_fixture 1
+reject "same-signer RPM revision downgrade"
+grep -q 'Refusing to decrease' reject.log
+build_fixture 2
+publish
 cmp first.asc "$keys/archive/$RPM_GPG_FINGERPRINT-$(sha256sum first.asc | cut -d' ' -f1).asc"
 gpg --batch --with-colons --show-keys "$cert" | grep -F "$old"
 [[ $(<"$keys/SIGNING-FINGERPRINT") == "$RPM_GPG_SUBKEY_FINGERPRINT" ]]
@@ -156,8 +170,9 @@ cp "$cert" before-primary.asc
 previous_primary=$RPM_GPG_FINGERPRINT
 new_primary "Second fixture"
 new_subkey
-reject "unapproved primary change"
 build_fixture 3
+reject "unapproved primary change"
+grep -q 'Rotation requires a manual run with the previous signing fingerprint' reject.log
 PREVIOUS_SIGNER="$old" bash "$root/scripts/publish-rpm.sh" incoming/rpm-stable published --test-signing
 PREVIOUS_SIGNER="$old" publish
 [[ $(<published/stable/latest-release) == v1.0-3 ]]

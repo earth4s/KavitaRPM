@@ -53,6 +53,15 @@ elif [[ $GITHUB_EVENT_NAME == schedule && -z $primary$signer$secret$passphrase &
   echo "::notice::Builds are available as artifacts. Configure rpm-signing to start publishing."
   exit 0
 fi
+# Check the existing checkout before prepare_signer changes its public certificate.
+if [[ -f $repo/stable/latest-release ]]; then
+  old_primary=$(<"$repo/keys/FINGERPRINT")
+  old_signer=$old_primary
+  if [[ -f $repo/keys/SIGNING-FINGERPRINT ]]; then old_signer=$(<"$repo/keys/SIGNING-FINGERPRINT"); fi
+  python3 "$scripts/release-policy.py" "$(<"$repo/stable/latest-release")" "$(<"$repo/stable/source-url")" \
+    "$(<"$incoming/rpm-stable/release-tag")" "$(<"$incoming/rpm-stable/source-url")" \
+    "$old_primary" "$old_signer" "$primary" "$signer"
+fi
 prepare_signer "$repo/keys"
 
 prepare_channel() {
