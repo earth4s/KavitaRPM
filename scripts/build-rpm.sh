@@ -9,7 +9,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 [[ "$channel" == stable || "$channel" == nightly ]]
 export GH_TOKEN="${GH_TOKEN:?}"
-packaging_release=1
+packaging_release=${RPM_PACKAGING_RELEASE:-1}
+[[ $packaging_release =~ ^[1-9][0-9]*$ ]] || { echo "Invalid RPM release number" >&2; exit 1; }
 if [[ "$channel" == stable ]]; then
   requested_tag=${3:-}
   if [[ -n $requested_tag ]]; then
@@ -25,7 +26,7 @@ if [[ "$channel" == stable ]]; then
   version=${upstream_tag#v}
   source_url="https://github.com/Kareadita/Kavita/tree/$upstream_tag"
   release=$packaging_release
-  release_tag="rpm-stable-$upstream_tag"
+  release_tag="$upstream_tag"
   if [[ $release != 1 ]]; then release_tag+="-$release"; fi
 else
   source_dir=$(realpath "${3:?nightly source checkout}")
