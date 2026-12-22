@@ -13,6 +13,10 @@ on:
         description: Publish signed packages (requires signing key)
         type: boolean
         default: false
+      packaging_release:
+        description: RPM release number; increase for rebuilds or key rotation
+        type: string
+        default: '1'
       previous_signer:
         description: For rotation only, enter the full currently published signing fingerprint
         type: string
@@ -78,6 +82,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           UPSTREAM_TAG: ${{ needs.plan.outputs.tag }}
+          RPM_PACKAGING_RELEASE: ${{ inputs.packaging_release || '1' }}
         run: bash scripts/build-rpm.sh stable "$GITHUB_WORKSPACE/out" "$UPSTREAM_TAG"
       - uses: actions/upload-artifact@v5
         with:

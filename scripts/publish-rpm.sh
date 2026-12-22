@@ -57,14 +57,14 @@ prepare_signer "$repo/keys"
 
 prepare_channel() {
   local channel=$1 input=$incoming/rpm-$1 dir=$work/$1
-  local tag source_url arch rpmfile files
+  local tag source_url arch rpmfile files version release expected_tag
   [[ $(<"$input/channel") == "$channel" ]]
   tag=$(<"$input/release-tag")
   source_url=$(<"$input/source-url")
-  [[ $tag =~ ^rpm-$channel-[A-Za-z0-9.-]+$ ]]
+  [[ $tag =~ ^v[0-9]+(\.[0-9]+){1,3}(-[1-9][0-9]*)?$ ]]
   [[ $source_url =~ ^https://github\.com/Kareadita/Kavita/tree/[A-Za-z0-9.-]+$ ]]
-  # Keyed tags permit a new signature over the same version without replacing assets.
-  tag="$tag-key-$signer"
+  # Version-only tags are immutable. Rebuilds and rotation use a higher RPM release.
+  # Reusing an existing tag still requires every asset to pass configured-signer checks.
   mkdir -p "$dir/rpms"
   if ! $test_only && gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
     gh release download "$tag" -R "$GITHUB_REPOSITORY" -p '*.rpm' -D "$dir/rpms"
@@ -83,6 +83,12 @@ prepare_channel() {
     if [[ -f $dir/new-release ]]; then
       rpmsign --define "_gpg_name $signer!" --define "__gpg /usr/bin/gpg" --addsign "$rpmfile"
     fi
+    read -r version release < <(rpm --dbpath "$work/rpmdb" -qp --queryformat '%{VERSION} %{RELEASE}\n' "$rpmfile")
+    [[ $version =~ ^[0-9]+(\.[0-9]+){1,3}$ && $release =~ ^[1-9][0-9]*$ ]] || die "Invalid RPM version or release"
+    [[ ${source_url##*/} == "v$version" ]] || die "RPM version and upstream source disagree"
+    expected_tag="v$version"
+    if [[ $release != 1 ]]; then expected_tag+="-$release"; fi
+    [[ $tag == "$expected_tag" ]] || die "Release tag and RPM version disagree"
     verify_package "$rpmfile"
     mkdir -p "$dir/$arch"
     cp "$rpmfile" "$dir/$arch/"

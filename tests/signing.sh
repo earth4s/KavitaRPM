@@ -32,12 +32,12 @@ GH
 chmod 700 bin/gh
 mkdir -p incoming/rpm-stable
 echo stable > incoming/rpm-stable/channel
-echo rpm-stable-v1.0-1 > incoming/rpm-stable/release-tag
+echo v1.0 > incoming/rpm-stable/release-tag
 echo https://github.com/Kareadita/Kavita/tree/v1.0 > incoming/rpm-stable/source-url
 cat > fixture.spec <<'SPEC'
 Name: kavita
 Version: 1.0
-Release: 1
+Release: %{fixture_release}
 Summary: Signing test
 License: MIT
 %description
@@ -48,10 +48,17 @@ echo test > %{buildroot}/usr/share/kavita/test
 %files
 /usr/share/kavita/test
 SPEC
-for arch in x86_64 aarch64; do
-  rpmbuild --quiet -bb --target "$arch" --define "_topdir $tmp/build" fixture.spec
-  cp build/RPMS/"$arch"/*.rpm incoming/rpm-stable/
-done
+build_fixture() {
+  local release=$1 arch tag=v1.0
+  rm -f incoming/rpm-stable/*.rpm
+  for arch in x86_64 aarch64; do
+    rpmbuild --quiet -bb --target "$arch" --define "_topdir $tmp/build" --define "fixture_release $release" fixture.spec
+    cp "build/RPMS/$arch/kavita-1.0-$release.$arch.rpm" incoming/rpm-stable/
+  done
+  if [[ $release != 1 ]]; then tag+="-$release"; fi
+  printf '%s\n' "$tag" > incoming/rpm-stable/release-tag
+}
+build_fixture 1
 
 password="disposable pass $(openssl rand -hex 12)"
 offline() { gpg --batch --pinentry-mode loopback --passphrase-fd 3 "$@" 3<<<"$password"; }
@@ -108,11 +115,19 @@ cp "$cert" first.asc
 old=$RPM_GPG_SUBKEY_FINGERPRINT
 [[ $(<"$keys/SIGNING-FINGERPRINT") == "$old" ]]
 publish # Verify and reuse the immutable assets.
+[[ $(<published/stable/latest-release) == v1.0 ]]
+[[ -d releases/v1.0 ]]
+echo v1.0-9 > incoming/rpm-stable/release-tag
+reject "tag and RPM release mismatch"
+echo v1.0 > incoming/rpm-stable/release-tag
 new_subkey
 RPM_GPG_PRIVATE_KEY=$(offline --armor --export-secret-subkeys "$RPM_GPG_FINGERPRINT") PREVIOUS_SIGNER="$old" reject "multiple private subkeys"
 reject "unapproved rotation"
 GITHUB_EVENT_NAME=schedule PREVIOUS_SIGNER="$old" reject "scheduled rotation"
+PREVIOUS_SIGNER="$old" reject "rotation cannot replace an existing version tag"
+build_fixture 2
 PREVIOUS_SIGNER="$old" publish
+[[ $(<published/stable/latest-release) == v1.0-2 ]]
 cmp first.asc "$keys/archive/$RPM_GPG_FINGERPRINT-$(sha256sum first.asc | cut -d' ' -f1).asc"
 gpg --batch --with-colons --show-keys "$cert" | grep -F "$old"
 [[ $(<"$keys/SIGNING-FINGERPRINT") == "$RPM_GPG_SUBKEY_FINGERPRINT" ]]
@@ -142,9 +157,12 @@ previous_primary=$RPM_GPG_FINGERPRINT
 new_primary "Second fixture"
 new_subkey
 reject "unapproved primary change"
+build_fixture 3
 PREVIOUS_SIGNER="$old" bash "$root/scripts/publish-rpm.sh" incoming/rpm-stable published --test-signing
 PREVIOUS_SIGNER="$old" publish
-grep -F -- "-key-$RPM_GPG_SUBKEY_FINGERPRINT" published/stable/latest-release
+[[ $(<published/stable/latest-release) == v1.0-3 ]]
+[[ -d releases/v1.0 && -d releases/v1.0-2 && -d releases/v1.0-3 ]]
+! grep -q -- '-key-' published/stable/latest-release
 [[ $(git -C published rev-parse HEAD:nightly) == "$legacy_tree" ]]
 cmp before-primary.asc "$keys/archive/$previous_primary-$(sha256sum before-primary.asc | cut -d' ' -f1).asc"
 [[ $(<"$keys/FINGERPRINT") == "$RPM_GPG_FINGERPRINT" ]]
